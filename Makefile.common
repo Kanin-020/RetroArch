@@ -3384,6 +3384,11 @@ ifeq ($(HAVE_GAME_AI),1)
    OBJ += ai/game_ai.o
 endif
 
+ifeq ($(HAVE_TWINPAD),1)
+   DEFINES += -DHAVE_TWINPAD
+   OBJ += twinpad/twinpad_host.o
+endif
+
 # Detect the operating system
 UNAME := $(shell uname -s)
 

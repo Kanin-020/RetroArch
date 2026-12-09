@@ -266,6 +266,9 @@
 #ifdef HAVE_GAME_AI
 #include "ai/game_ai.h"
 #endif
+#ifdef HAVE_TWINPAD
+#include "twinpad/twinpad_host.h"
+#endif
 
 #ifdef HAVE_CORE_SIGNATURES
 #include "core_trust_runtime.h"
@@ -10659,6 +10662,10 @@ bool retroarch_main_init_drivers(bool staged,
       preempt_init(runloop_st);
 #endif
 
+#ifdef HAVE_TWINPAD
+   twinpad_host_init();
+#endif
+
 #ifdef HAVE_GAME_AI
    game_ai_init();
 #endif
@@ -11552,6 +11559,10 @@ static void retroarch_main_quit_finish(bool first)
    runloop_st->flags |= RUNLOOP_FLAG_SHUTDOWN_INITIATED;
 #ifdef HAVE_MENU
    retroarch_menu_running_finished(true);
+#endif
+
+#ifdef HAVE_TWINPAD
+   twinpad_host_shutdown();
 #endif
 
 #ifdef HAVE_GAME_AI

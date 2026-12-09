@@ -1,0 +1,239 @@
+// Test de host del plugin Twinpad de RetroArch: wire (base64url, NDJSON,
+// parseo estricto), mapeo al RetroPad y recorte de la Segunda pantalla.
+// No necesita RetroArch, ni libretro, ni un core.
+//
+// Contrato de referencia (repo Twinpad): SPEC-006 §4/§7, SPEC-004 §4,
+// SPEC-003 §4.
+//
+// Se compila y ejecuta suelto (sin gtest): ver README §Verificar.
+
+#include "Channels/TwinpadPad.h"
+#include "Channels/TwinpadScreen.h"
+#include "Core/TwinpadKeyframes.h"
+#include "Core/TwinpadProtocol.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace twinpad;
+
+int sFailures = 0;
+
+void Check(bool condition, const char* what) {
+    if (!condition) {
+        std::fprintf(stderr, "FALLO: %s\n", what);
+        ++sFailures;
+    }
+}
+
+void TestAnnounce() {
+    const auto line = BuildAnnounceLine();
+    Check(line.find("\"type\":\"game_announce\"") != std::string::npos, "anuncio: type");
+    Check(line.find("\"game_id\":\"retroarch\"") != std::string::npos, "anuncio: game_id");
+    Check(line.find("\"game_name\":\"RetroArch\"") != std::string::npos, "anuncio: game_name");
+    Check(line.find("\"capabilities\":[\"second_screen\",\"input_consumption\"]") !=
+              std::string::npos,
+        "anuncio: capabilities");
+}
+
+void TestBase64Url() {
+    const std::string raw = "\x00\x01\xfb\xff hello?";
+    const auto encoded = Base64UrlEncode(reinterpret_cast<const uint8_t*>(raw.data()), raw.size());
+    Check(encoded.find('+') == std::string::npos && encoded.find('/') == std::string::npos,
+        "base64url: alfabeto sin + ni /");
+    Check(encoded.find('=') == std::string::npos, "base64url: sin padding");
+    std::vector<uint8_t> decoded;
+    Check(DecodeBase64Url(encoded, decoded), "base64url: decodifica");
+    Check(std::string(decoded.begin(), decoded.end()) == raw, "base64url: ida y vuelta");
+    Check(!DecodeBase64Url("A", decoded), "base64url: rechaza 4n+1");
+    Check(!DecodeBase64Url("!!!!", decoded), "base64url: rechaza carácter inválido");
+}
+
+void TestLineBuffer() {
+    LineBuffer buffer;
+    const std::string chunk = "{\"type\":\"a\"}\n{\"type\":\"b\"}\n{\"type\":\"c\"";
+    buffer.append(chunk.data(), chunk.size());
+    std::string line;
+    Check(buffer.next(line) && line == "{\"type\":\"a\"}", "ndjson: primera línea");
+    Check(buffer.next(line) && line == "{\"type\":\"b\"}", "ndjson: segunda línea");
+    Check(!buffer.next(line), "ndjson: línea incompleta no se entrega");
+    buffer.append("}\r\n", 3);
+    Check(buffer.next(line) && line == "{\"type\":\"c\"}", "ndjson: tolera CRLF");
+}
+
+void TestInputReport() {
+    InputReport report;
+    Check(ParseInputReport(
+              R"({"type":"input_report","seq":7,"stick_lx":-127,"stick_ly":127,"stick_rx":0,"stick_ry":0,)"
+              R"("dpad":2,"buttons":3,"trigger_l2":0,"trigger_r2":255,"touch_x":10,"touch_y":20,)"
+              R"("touch_pressed":true})",
+              report),
+        "input_report: válido");
+    Check(report.seq == 7 && report.stickLx == -127 && report.dpad == 2 && report.buttons == 3,
+        "input_report: campos");
+    Check(!ParseInputReport(R"({"type":"input_report","seq":1})", report),
+        "input_report: campos faltantes");
+    Check(!ParseInputReport(
+              R"({"type":"input_report","seq":1,"stick_lx":0,"stick_ly":0,"stick_rx":0,"stick_ry":0,)"
+              R"("dpad":9,"buttons":0})",
+              report),
+        "input_report: dpad fuera de rango");
+    Check(!ParseInputReport(
+              R"({"type":"input_report","seq":1,"stick_lx":0,"stick_ly":0,"stick_rx":0,"stick_ry":0,)"
+              R"("dpad":8,"buttons":0,"extra":1})",
+              report),
+        "input_report: campo desconocido");
+}
+
+void TestVideoConfig() {
+    VideoConfig config;
+    Check(ParseVideoConfig(R"({"type":"video_config","w":1280,"h":720,"bitrate_kbps":20000})", config),
+        "video_config: válido");
+    Check(config.width == 1280 && config.height == 720 && config.bitrateKbps == 20000,
+        "video_config: campos");
+    Check(ParseVideoConfig(R"({"type":"video_config","w":0,"h":0})", config) && config.width == 0,
+        "video_config: nativo 0/0");
+    Check(!ParseVideoConfig(R"({"type":"video_config","w":1280})", config),
+        "video_config: w sin h");
+}
+
+void TestForceIdr() {
+    Check(IsForceIdrLine(R"({"type":"video_force_idr"})"), "force_idr: reconocido");
+    Check(!IsForceIdrLine(R"({"type":"input_report"})"), "force_idr: otra línea no");
+}
+
+void TestPadMap() {
+    // RetroPad: A = este, B = sur, X = norte, Y = oeste; el teléfono manda la
+    // posición física de un pad de Switch.
+    InputReport report;
+    report.buttons = kButtonA | kButtonB | kButtonX | kButtonY | kButtonStart | kButtonSelect |
+        kButtonL1 | kButtonR1 | kButtonL3 | kButtonR3;
+    report.triggerL2 = 200;
+    report.triggerR2 = 255;
+    report.dpad = 1;
+    report.stickLx = 127;
+    report.stickLy = -127;
+    twinpad_state pad{};
+    mapInput(report, pad);
+    Check(pad.buttons & (1u << TWINPAD_BTN_A), "padmap: A");
+    Check(pad.buttons & (1u << TWINPAD_BTN_B), "padmap: B");
+    Check(pad.buttons & (1u << TWINPAD_BTN_X), "padmap: X");
+    Check(pad.buttons & (1u << TWINPAD_BTN_Y), "padmap: Y");
+    Check(pad.buttons & (1u << TWINPAD_BTN_START), "padmap: Start");
+    Check(pad.buttons & (1u << TWINPAD_BTN_SELECT), "padmap: Select");
+    Check(pad.buttons & (1u << TWINPAD_BTN_L) && pad.buttons & (1u << TWINPAD_BTN_R),
+        "padmap: L/R");
+    Check(pad.buttons & (1u << TWINPAD_BTN_L2) && pad.buttons & (1u << TWINPAD_BTN_R2),
+        "padmap: gatillos");
+    Check(pad.buttons & (1u << TWINPAD_BTN_L3) && pad.buttons & (1u << TWINPAD_BTN_R3),
+        "padmap: clics de stick");
+    Check(pad.buttons & (1u << TWINPAD_BTN_UP) && pad.buttons & (1u << TWINPAD_BTN_RIGHT),
+        "padmap: d-pad NE");
+    Check(pad.left_x == 127 * 258 && pad.left_y == -127 * 258, "padmap: stick izquierdo");
+
+    twinpad_state neutral{};
+    mapInput(InputReport{}, neutral);
+    Check(neutral.buttons == 0 && neutral.left_x == 0 && neutral.left_y == 0,
+        "padmap: neutro");
+}
+
+void TestKeyframes() {
+    KeyframeScheduler scheduler;
+    Check(scheduler.Due(0), "keyframes: el primer frame pide IDR");
+    scheduler.NoteEncoded(true, 1'000'000);
+    Check(!scheduler.Due(1'500'000), "keyframes: recién emitido no toca");
+    Check(!scheduler.Due(2'999'999), "keyframes: antes del plazo no toca");
+    Check(scheduler.Due(3'000'000), "keyframes: a los 2 s toca de nuevo");
+    scheduler.NoteEncoded(false, 3'500'000);
+    Check(scheduler.Due(3'500'000), "keyframes: el P-frame no aplaza el respaldo");
+    scheduler.NoteEncoded(true, 4'000'000);
+    Check(!scheduler.Due(4'000'000) && scheduler.Due(6'000'000),
+        "keyframes: el IDR reinicia el plazo");
+    Check(!scheduler.Due(1), "keyframes: reloj hacia atrás no fuerza");
+}
+
+void TestInputSequence() {
+    InputSequenceGate gate;
+    Check(gate.Accept(0) && gate.Accept(1) && gate.Accept(2), "seq: serie nueva avanza");
+    Check(!gate.Accept(2), "seq: el repetido no se aplica");
+    Check(!gate.Accept(1), "seq: el viejo no se aplica");
+    Check(gate.Accept(3), "seq: sigue tras descartar");
+    Check(gate.Accept(0), "seq: el 0 de una serie nueva se acepta");
+    Check(gate.Accept(1) && gate.Accept(7), "seq: la serie nueva sigue desde 0");
+    gate.Reset();
+    Check(gate.Accept(5) && gate.Accept(6), "seq: tras reiniciar la conexión");
+}
+
+void TestScreenRect() {
+    // DS apilado (256x384): la táctil es la de abajo, la mitad exacta.
+    const auto stacked = secondScreenRect(256, 384, "melonds");
+    Check(stacked.x == 0.0f && stacked.y == 0.5f && stacked.w == 1.0f && stacked.h == 0.5f,
+        "screen: apilado -> mitad inferior");
+    // Lado a lado: la táctil es la de la derecha.
+    const auto side = secondScreenRect(512, 192, "desmume");
+    Check(side.x == 0.5f && side.y == 0.0f && side.w == 0.5f && side.h == 1.0f,
+        "screen: lado a lado -> mitad derecha");
+    // Una sola pantalla no se recorta.
+    const auto single = secondScreenRect(256, 192, "melonds");
+    Check(single.x == 0.0f && single.w == 1.0f && single.h == 1.0f,
+        "screen: pantalla única sin recorte");
+}
+
+void TestCropXrgb() {
+    // 2x2 XRGB8888 (B,G,R,X en memoria). El recorte inferior derecho deja la
+    // segunda fila y la segunda columna.
+    const uint8_t pixels[] = {
+        0, 0, 0, 0, 1, 2, 3, 0,
+        4, 5, 6, 0, 7, 8, 9, 0,
+    };
+    std::vector<uint8_t> rgba;
+    unsigned w = 0, h = 0;
+    const ScreenRect rect{0.5f, 0.5f, 0.5f, 0.5f};
+    Check(cropToRgba(pixels, 2, 2, 8, TWINPAD_PIXFMT_XRGB8888, rect, rgba, w, h),
+        "crop: acepta XRGB8888");
+    Check(w == 1 && h == 1 && rgba.size() == 4, "crop: 1x1 y RGBA");
+    Check(rgba[0] == 9 && rgba[1] == 8 && rgba[2] == 7 && rgba[3] == 0xff,
+        "crop: BGRX -> RGBA");
+
+    Check(!cropToRgba(nullptr, 2, 2, 8, TWINPAD_PIXFMT_XRGB8888, rect, rgba, w, h),
+        "crop: sin píxeles falla");
+    Check(!cropToRgba(pixels, 2, 2, 8, 99, rect, rgba, w, h), "crop: formato desconocido falla");
+}
+
+void TestCropRgb565() {
+    // 1x1 RGB565 rojo puro (0xF800) en little-endian.
+    const uint8_t pixels[] = {0x00, 0xf8};
+    std::vector<uint8_t> rgba;
+    unsigned w = 0, h = 0;
+    Check(cropToRgba(pixels, 1, 1, 2, TWINPAD_PIXFMT_RGB565, ScreenRect{}, rgba, w, h),
+        "crop: acepta RGB565");
+    Check(rgba.size() == 4 && rgba[0] == 255 && rgba[1] == 0 && rgba[2] == 0,
+        "crop: RGB565 -> RGBA rojo");
+}
+
+}  // namespace
+
+int main() {
+    TestAnnounce();
+    TestBase64Url();
+    TestLineBuffer();
+    TestInputReport();
+    TestVideoConfig();
+    TestForceIdr();
+    TestPadMap();
+    TestKeyframes();
+    TestInputSequence();
+    TestScreenRect();
+    TestCropXrgb();
+    TestCropRgb565();
+    if (sFailures != 0) {
+        std::fprintf(stderr, "%d fallo(s)\n", sFailures);
+        return EXIT_FAILURE;
+    }
+    std::puts("OK. twinpad (RetroArch) core tests");
+    return EXIT_SUCCESS;
+}

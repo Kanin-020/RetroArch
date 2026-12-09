@@ -128,6 +128,9 @@
 #endif
 
 #include "../ai/game_ai.h"
+#ifdef HAVE_TWINPAD
+#include "../twinpad/twinpad_host.h"
+#endif
 #include <compat/strl.h>
 #ifdef HAVE_MCP
 #include "../network/mcp_server.h"
@@ -20151,6 +20154,13 @@ int16_t input_driver_state_wrapper(unsigned port, unsigned device,
       result |= game_ai_input(port, device, idx, id, result);
    if (settings->bools.game_ai_override_p2 && port == 1)
       result |= game_ai_input(port, device, idx, id, result);
+#endif
+
+#ifdef HAVE_TWINPAD
+   /* El teléfono es el jugador 1: botones, sticks y el táctil de la Segunda
+    * pantalla (RETRO_DEVICE_POINTER). */
+   if (port == 0)
+      result = twinpad_host_input(device, idx, id, result);
 #endif
 
    return result;

@@ -353,6 +353,28 @@ static void exec_mem_ledger_free_all(void)
 }
 #endif
 
+#ifdef HAVE_TWINPAD
+#include "twinpad/twinpad_host.h"
+
+/* Twinpad: el plugin recorta la Segunda pantalla del cuadro cacheado. Se lee
+ * por la API con hazard slots, igual que GameAI, para no retener el puntero. */
+struct twinpad_frame_ctx
+{
+   enum retro_pixel_format pix_fmt;
+};
+
+static void runloop_twinpad_frame_cb(void *userdata,
+      const void *data,
+      unsigned dims, size_t pitch)
+{
+   struct twinpad_frame_ctx *ctx = (struct twinpad_frame_ctx*)userdata;
+   if (!ctx || !data)
+      return;
+   twinpad_host_frame(data, VIDEO_SCALE_W(dims), VIDEO_SCALE_H(dims), pitch,
+         (unsigned)ctx->pix_fmt);
+}
+#endif
+
 #if HAVE_GAME_AI
 #include "ai/game_ai.h"
 
@@ -11872,6 +11894,15 @@ bool core_run(void)
       audio_driver_frame_end();
       recording_start_frame();
    }
+
+#ifdef HAVE_TWINPAD
+   {
+      video_driver_state_t *video_st = video_state_get_ptr();
+      struct twinpad_frame_ctx ctx;
+      ctx.pix_fmt = video_st->pix_fmt;
+      video_driver_cached_frame_read(&ctx, runloop_twinpad_frame_cb);
+   }
+#endif
 
 #ifdef HAVE_GAME_AI
    {

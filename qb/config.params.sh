@@ -46,6 +46,7 @@ HAVE_CDROM=auto            # CD-ROM support
 HAVE_BLUETOOTH=no          # Bluetooth support
 HAVE_WIFI=no               # wifi driver support
 HAVE_GAME_AI=no
+HAVE_TWINPAD=no            # Twinpad second screen + phone input (dlopen plugin)
 HAVE_ACCESSIBILITY=yes     # Accessibility Integration
 HAVE_TRANSLATE=yes         # OCR and Translation Server Integration
 HAVE_NVDA=yes              # NVDA support

@@ -181,6 +181,9 @@ ui/drivers/moc_*
 obj-unix/
 .vagrant/
 
+# Twinpad plugin (CMake out-of-source build)
+/twinpad/build/
+
 # Visual Studio
 /pkg/msvc/Release Cg/*.iobj
 /pkg/msvc/Release Cg/*.ipdb
