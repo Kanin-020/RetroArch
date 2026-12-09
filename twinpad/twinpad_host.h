@@ -13,6 +13,9 @@ RETRO_BEGIN_DECLS
 void twinpad_host_init(void);
 void twinpad_host_shutdown(void);
 
+/* Arranca el cliente si hace falta y dice si hay teléfono. */
+int twinpad_host_connected(void);
+
 /* Ofrece el cuadro del core; el plugin recorta la Segunda pantalla. */
 void twinpad_host_frame(const void *data, unsigned width, unsigned height,
       size_t pitch, unsigned pix_fmt);

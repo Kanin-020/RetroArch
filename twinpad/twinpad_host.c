@@ -25,6 +25,7 @@ typedef int (*twinpad_screen_rect_t)(float *, float *, float *, float *);
 
 static int s_loaded;
 static int s_disabled;
+static int s_started;
 #ifdef _WIN32
 static HMODULE s_handle;
 #else
@@ -148,7 +149,20 @@ void twinpad_host_shutdown(void)
 {
    if (s_loaded && s_stop)
       s_stop();
+   s_started = 0;
    twinpad_host_unload();
+}
+
+int twinpad_host_connected(void)
+{
+   if (!s_loaded)
+      return 0;
+   if (!s_started)
+   {
+      s_start(NULL);
+      s_started = 1;
+   }
+   return s_connected ? s_connected() : 0;
 }
 
 void twinpad_host_frame(const void *data, unsigned width, unsigned height,
@@ -156,6 +170,11 @@ void twinpad_host_frame(const void *data, unsigned width, unsigned height,
 {
    if (!s_loaded || !s_frame || !data || width == 0 || height == 0)
       return;
+   if (!s_started)
+   {
+      s_start(NULL);
+      s_started = 1;
+   }
    s_frame(data, width, height, pitch, pix_fmt);
 }
 

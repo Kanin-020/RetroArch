@@ -43,6 +43,12 @@
 #include <formats/video_hw_frame.h>
 #include "../cores/internal_cores.h"
 #include "video_driver.h"
+#ifdef HAVE_TWINPAD
+#include "../twinpad/twinpad_host.h"
+
+static void video_driver_twinpad_hw_frame(void);
+void video_driver_twinpad_hw_deinit(void);
+#endif
 #include "common/video_mode_select.h"
 #include "video_hdr_metadata.h"
 #include "gfx_media_display.h"
@@ -4799,6 +4805,9 @@ static void video_driver_movie_blocks_free(void);
 void video_driver_free_internal(void)
 {
    video_driver_state_t *video_st = &video_driver_st;
+#ifdef HAVE_TWINPAD
+   video_driver_twinpad_hw_deinit();
+#endif
    const video_driver_t *vid      = video_st->current_video;
    bool had_data                  = (video_st->data != NULL);
 #ifdef HAVE_THREADS
@@ -11789,6 +11798,117 @@ VIDEO_NOINLINE static void video_driver_frame_statistics(
    }
 }
 
+#ifdef HAVE_TWINPAD
+/* Readback del viewport para cores con render por GPU (Citra y similares):
+ * el cuadro del core es un FBO, no píxeles de CPU, así que se lee por la misma
+ * vía que usa la grabación. Llega un frame tarde y en el tamaño del viewport,
+ * que conserva la proporción del cuadro del core. */
+static uint8_t *twinpad_hw_pixels;
+static uint8_t *twinpad_hw_rgba;
+static size_t twinpad_hw_bytes;
+
+void video_driver_twinpad_hw_deinit(void)
+{
+   free(twinpad_hw_pixels);
+   free(twinpad_hw_rgba);
+   twinpad_hw_pixels = NULL;
+   twinpad_hw_rgba   = NULL;
+   twinpad_hw_bytes  = 0;
+}
+
+static void video_driver_twinpad_hw_frame(void)
+{
+   video_driver_state_t *video_st = &video_driver_st;
+   const video_driver_t *vid      = video_st->current_video;
+   struct video_viewport vp;
+   unsigned width;
+   unsigned height;
+   size_t need;
+   size_t row;
+   unsigned y;
+   bool bottom_up = false;
+   bool ok        = false;
+
+   if (!vid || !video_st->data || !twinpad_host_connected())
+      return;
+   if (video_st->main_flags & VIDEO_FLAG_STUB_FRAME)
+      return;
+#ifdef HAVE_THREADS
+   /* El hilo de vídeo es el que tiene el contexto; el readback síncrono
+    * desde aquí no es seguro. */
+   if (video_st->thread_wrapper_active)
+      return;
+#endif
+   if (!video_driver_get_viewport_info(&vp))
+      return;
+   width  = VIDEO_SCALE_W(vp.dims);
+   height = VIDEO_SCALE_H(vp.dims);
+   if (!width || !height)
+      return;
+
+   need = (size_t)width * height * 4;
+   if (need > twinpad_hw_bytes)
+   {
+      uint8_t *pixels = (uint8_t*)malloc(need);
+      uint8_t *rgba   = (uint8_t*)malloc(need);
+      if (!pixels || !rgba)
+      {
+         free(pixels);
+         free(rgba);
+         return;
+      }
+      free(twinpad_hw_pixels);
+      free(twinpad_hw_rgba);
+      twinpad_hw_pixels = pixels;
+      twinpad_hw_rgba   = rgba;
+      twinpad_hw_bytes  = need;
+   }
+
+   if (vid->read_viewport_bgrx)
+      ok = vid->read_viewport_bgrx(video_st->data, twinpad_hw_pixels,
+            false, &bottom_up);
+   else if (vid->read_viewport)
+   {
+      ok = vid->read_viewport(video_st->data, twinpad_hw_pixels, false);
+      bottom_up = true;
+   }
+   if (!ok)
+      return;
+
+   if (vid->read_viewport_bgrx)
+   {
+      row = (size_t)width * 4;
+      for (y = 0; y < height; y++)
+         memcpy(twinpad_hw_rgba + y * row,
+               twinpad_hw_pixels + (bottom_up ? (height - 1 - y) : y) * row,
+               row);
+   }
+   else
+   {
+      size_t src_row = (size_t)width * 3;
+      for (y = 0; y < height; y++)
+      {
+         const uint8_t *src = twinpad_hw_pixels
+            + (bottom_up ? (height - 1 - y) : y) * src_row;
+         uint8_t *dst = twinpad_hw_rgba + (size_t)y * width * 4;
+         unsigned x;
+         for (x = 0; x < width; x++)
+         {
+            dst[0] = src[2];
+            dst[1] = src[1];
+            dst[2] = src[0];
+            dst[3] = 0xff;
+            src += 3;
+            dst += 4;
+         }
+      }
+   }
+
+   twinpad_host_frame(twinpad_hw_rgba, width, height, (size_t)width * 4,
+         TWINPAD_PIXFMT_XRGB8888);
+}
+#endif
+
 static void video_driver_frame_inst(unsigned slot, const void *data, unsigned width, unsigned height, size_t pitch)
 {
    char status_text[256];
@@ -12614,6 +12734,13 @@ static void video_driver_frame_inst(unsigned slot, const void *data, unsigned wi
          video_st->main_flags |=  VIDEO_FLAG_ACTIVE;
       else
          video_st->main_flags &= ~VIDEO_FLAG_ACTIVE;
+
+#ifdef HAVE_TWINPAD
+      /* El core dibujó en la GPU: el cuadro no está en CPU. Se lee el
+       * viewport ya presentado y se le pasa al plugin. */
+      if (data == RETRO_HW_FRAME_BUFFER_VALID)
+         video_driver_twinpad_hw_frame();
+#endif
 
       if (convert_lent)
          retro_atomic_store_release_size(&video_st->frame_cache_keeper, 0);

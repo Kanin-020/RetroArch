@@ -22,6 +22,7 @@ engancha en tres sitios:
 | Sitio | Qué hace |
 |---|---|
 | `runloop.c` (por cuadro) | lee el cuadro cacheado con `video_driver_cached_frame_read()` y lo ofrece al plugin, que recorta la Segunda pantalla y la publica |
+| `gfx/video_driver.c` (por cuadro HW) | si el core dibuja en GPU, lee el viewport presentado (`read_viewport_bgrx`/`read_viewport`, la misma vía que la grabación) y lo ofrece al plugin |
 | `input/input_driver.c` (`input_state_internal`) | mezcla botones, sticks y puntero del teléfono en el puerto 0 |
 | `retroarch.c` (arranque/cierre) | carga la biblioteca con `dlopen()` y la descarga al salir; el hilo de red arranca con el primer cuadro y reintenta cada 2 s |
 
@@ -81,9 +82,12 @@ El `game_id` anunciado es `retroarch` y el anuncio sale por el canal primario
 
 ## Límites de esta primera versión
 
-- Solo hay vídeo cuando el core entrega píxeles en CPU (render por software).
-  Un core con render por GPU (p. ej. Citra) llega como `RETRO_HW_FRAME_BUFFER_VALID`
-  y el plugin no tiene readback todavía.
+- Con render por GPU (Citra y similares) el cuadro se lee del viewport ya
+  presentado, así que llega **un frame tarde**, en el tamaño del viewport y con
+  lo que se ve en pantalla: shaders y menú incluidos. Con render por software se
+  usa el framebuffer del core, sin ese retardo.
+- El readback síncrono se salta con vídeo en hilo (`video_threaded`), porque el
+  contexto pertenece al hilo de vídeo.
 - El puntero va normalizado al cuadro del core; si el core dibuja las pantallas
   con un layout distinto del apilado/lado a lado, hay que fijar `TWINPAD_SCREEN`.
 - No hay inercia, rumble ni cambio de pantalla: el wire los define para otros
