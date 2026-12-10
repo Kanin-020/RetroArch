@@ -70,22 +70,44 @@ bool Client::publishFrame(std::vector<uint8_t> rgba, uint32_t width, uint32_t he
 }
 
 bool Client::takeInput(InputReport& out) const {
-    std::lock_guard lock{mMutex};
-    if (!mHasInput) {
+    return takeInput(1, out);
+}
+
+void Client::setMicDemand(bool on) {
+    mMic.setDemand(on);
+    mMicKnown = true;
+    mMicRequested = on;
+    mWake.notify_one();
+}
+
+size_t Client::readMic(int16_t* samples, size_t count, unsigned rate) {
+    return mMic.read(samples, count, rate);
+}
+
+bool Client::takeInput(uint8_t player, InputReport& out) const {
+    if (player < 1 || player > kMaxTwinpadPlayers) {
         return false;
     }
-    out = mInput;
+    std::lock_guard lock{mMutex};
+    const size_t index = player - 1;
+    if (!mHasInput[index]) {
+        return false;
+    }
+    out = mInputs[index];
     return true;
 }
 
 void Client::resetConnectionState() {
     mConnected = false;
+    mMic.reset();
     std::lock_guard lock{mMutex};
-    // Sin conexión no hay demanda vigente: el pad virtual se limpia en el
-    // llamador y el teléfono no reanuda con una pulsación vieja.
-    mHasInput = false;
-    mSeq.Reset();
-    mPendingFrame.reset();
+	// Sin conexión no hay demanda vigente: el pad virtual se limpia en el
+	// llamador y el teléfono no reanuda con una pulsación vieja.
+	mHasInput = {};
+	for (auto& gate : mSeq) {
+		gate.Reset();
+	}
+	mPendingFrame.reset();
 }
 
 void Client::workerMain() {
@@ -94,6 +116,8 @@ void Client::workerMain() {
     std::string outbox;
     char chunk[64 * 1024];
     uint64_t gfn = 0;
+    // -1 = todavía no se envió el estado; al reconectar se reenvía.
+    int micSent = -1;
     auto nextAttempt = std::chrono::steady_clock::now();
 
     while (mRunning.load()) {
@@ -112,6 +136,7 @@ void Client::workerMain() {
             // Conexión nueva = anuncio nuevo; `gfn` es monotónico POR conexión
             // (SPEC-003 §4), no por proceso.
             gfn = 0;
+            micSent = -1;
             lines.clear();
             // Conexión nueva = el cliente que entra necesita SPS/PPS y un IDR.
             mForceIdr = true;
@@ -119,6 +144,17 @@ void Client::workerMain() {
             outbox.push_back('\n');
             mConnected = true;
             continue;
+        }
+
+        // CR-175: la demanda del core viaja como `mic_request` canónico. Se
+        // envía al cambiar y al reconectar; el Servidor la coalesce.
+        if (mMicKnown.load() && outbox.size() < kMaxOutboxBytes) {
+            const int wanted = mMicRequested.load() ? 1 : 0;
+            if (wanted != micSent) {
+                outbox += BuildMicRequestLine(wanted != 0);
+                outbox.push_back('\n');
+                micSent = wanted;
+            }
         }
 
         // Codificar aquí (no en el hilo de juego) y solo si la cola de salida
@@ -196,6 +232,13 @@ void Client::workerMain() {
                     }
                     continue;
                 }
+                // CR-175: PCM del micrófono del teléfono; solo se conserva con
+                // demanda vigente (MicBuffer::push lo comprueba).
+                std::vector<int16_t> pcm;
+                if (ParseMicChunk(line, pcm)) {
+                    mMic.push(pcm.data(), pcm.size());
+                    continue;
+                }
                 InputReport report;
                 if (!ParseInputReport(line, report)) {
                     // Línea ajena o inválida: por este canal el servidor solo
@@ -204,14 +247,19 @@ void Client::workerMain() {
                     continue;
                 }
                 std::lock_guard lock{mMutex};
-                // El orden lo determina `seq` (SPEC-004 R2): un repetido o un
-                // reporte viejo no reemplaza al vigente, pero el 0 de una app
-                // reabierta abre una serie nueva (CR-173).
-                if (!mSeq.Accept(report.seq)) {
-                    continue;
-                }
-                mHasInput = true;
-                mInput = report;
+				// El orden lo determina `seq` (SPEC-004 R2) por jugador: un
+				// repetido o un reporte viejo no reemplaza al vigente, pero el 0
+				// de una app reabierta abre una serie nueva (CR-173).
+				// El wire admite 1..10; este host solo publica 1..8.
+				if (report.player > kMaxTwinpadPlayers) {
+					continue;
+				}
+				const size_t playerIndex = report.player - 1;
+				if (!mSeq[playerIndex].Accept(report.seq)) {
+					continue;
+				}
+				mHasInput[playerIndex] = true;
+				mInputs[playerIndex] = report;
             }
         }
 

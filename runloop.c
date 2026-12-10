@@ -4766,6 +4766,14 @@ bool runloop_environment_inst(unsigned slot, unsigned cmd, void *data)
          }
          break;
       case RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE:
+         /* CR-175: con el plugin Twinpad cargado, el micrófono del teléfono
+          * tiene prioridad sobre el driver nativo de RetroArch. */
+         if (twinpad_host_microphone_interface(
+                  (struct retro_microphone_interface *)data))
+         {
+            RARCH_LOG("[Environ] GET_MICROPHONE_INTERFACE (Twinpad).\n");
+            break;
+         }
 #ifdef HAVE_MICROPHONE
          {
             struct retro_microphone_interface* microphone = (struct retro_microphone_interface *)data;

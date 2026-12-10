@@ -12749,9 +12749,22 @@ static void video_driver_frame_inst(unsigned slot, const void *data, unsigned wi
       {
          unsigned twinpad_w = 0;
          unsigned twinpad_h = 0;
+         static unsigned twinpad_log_w;
+         static unsigned twinpad_log_h;
          if (twinpad_host_top_rect(VIDEO_SCALE_W(dims), VIDEO_SCALE_H(dims),
                &twinpad_w, &twinpad_h))
+         {
+            if (     twinpad_w != twinpad_log_w
+                  || twinpad_h != twinpad_log_h)
+            {
+               RARCH_LOG("[Twinpad] PC frame %ux%u -> %ux%u.\n",
+                     VIDEO_SCALE_W(dims), VIDEO_SCALE_H(dims),
+                     twinpad_w, twinpad_h);
+               twinpad_log_w = twinpad_w;
+               twinpad_log_h = twinpad_h;
+            }
             dims = VIDEO_SCALE_PACK(twinpad_w, twinpad_h);
+         }
       }
 #endif
       if (frame_cb(

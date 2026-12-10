@@ -759,7 +759,6 @@ typedef struct settings
       bool video_frame_time_sample_from_display;
       bool video_crop_overscan;
 #ifdef HAVE_TWINPAD
-      bool twinpad_layout;
 #endif
       bool video_aspect_ratio_auto;
       bool video_dingux_ipu_keep_aspect;

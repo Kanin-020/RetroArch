@@ -6,7 +6,7 @@
 
 // La Segunda pantalla dentro del cuadro del core. Por defecto el teléfono
 // duplica lo que ve el PC: se publica el cuadro completo, sin tocar el layout
-// del core. El layout Twinpad (ajuste `twinpad_layout` de RetroArch) es el
+// del core. El layout Twinpad (opción Twinpad de `Screen Layout`) es el
 // único que reparte las pantallas: la superior se queda en el PC y la inferior
 // va al teléfono. DS y 3DS dibujan las dos pantallas en un solo framebuffer,
 // así que allí la Segunda pantalla es un recorte: abajo cuando el layout es
@@ -22,8 +22,9 @@ struct ScreenRect {
     float h = 1.0f;
 };
 
-// true si TWINPAD_LAYOUT=twinpad (override de desarrollo); el ajuste de
-// RetroArch llega por twinpad_set_layout(). Cualquier otro valor duplica.
+// true si TWINPAD_LAYOUT=twinpad (override de desarrollo); la opción
+// Twinpad de Screen Layout llega por twinpad_set_layout(). Cualquier otro
+// valor duplica.
 bool twinpadLayoutEnabled();
 
 ScreenRect secondScreenRect(unsigned width, unsigned height, bool twinpad_layout);

@@ -16,7 +16,7 @@ void twinpad_host_shutdown(void);
 /* Arranca el cliente si hace falta y dice si hay teléfono. */
 int twinpad_host_connected(void);
 
-/* Sincroniza el ajuste `twinpad_layout` con el plugin. */
+/* Sincroniza la opción Twinpad de `Screen Layout` con el plugin. */
 void twinpad_host_layout_sync(void);
 
 /* Recorte que ve el PC con el layout Twinpad. Devuelve 1 y escribe las
@@ -28,9 +28,14 @@ int twinpad_host_top_rect(unsigned width, unsigned height,
 void twinpad_host_frame(const void *data, unsigned width, unsigned height,
       size_t pitch, unsigned pix_fmt);
 
-/* Mezcla el mando y el táctil del teléfono en el resultado del puerto 0. */
-int16_t twinpad_host_input(unsigned device, unsigned idx, unsigned id,
-      int16_t result);
+/* CR-175: rellena la interfaz de micrófono de libretro con el micrófono del
+ * teléfono. Devuelve 1 si el plugin está cargado y expone el wire de
+ * `mic_request`/`mic_chunk`; 0 si no. */
+int twinpad_host_microphone_interface(struct retro_microphone_interface *interface);
+
+/* Mezcla el mando del Twinpad del puerto; el táctil solo en el puerto 0. */
+int16_t twinpad_host_input(unsigned port, unsigned device, unsigned idx,
+      unsigned id, int16_t result);
 
 RETRO_END_DECLS
 

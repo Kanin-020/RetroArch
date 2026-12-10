@@ -53,7 +53,11 @@ enum ButtonBit : uint16_t {
 // Último `input_report` aceptado. `motion` (SPEC-004 §4) es opcional: si
 // aparece, `timestamp_us`, `accel` y `gyro` son obligatorios y se retienen ya
 // en el marco AndroidDSU landscape que envía la app (m/s² y rad/s).
+constexpr uint8_t kMaxTwinpadPlayers = 8;
+
 struct InputReport {
+    // CR-174: jugador 1..8; el Servidor lo omite para el jugador 1.
+    uint8_t player = 1;
     uint32_t seq = 0;
     int8_t stickLx = 0;
     int8_t stickLy = 0;
@@ -87,6 +91,10 @@ struct VideoConfig {
 // el panel; `input_consumption` porque aplica el gamepad del teléfono.
 std::string BuildAnnounceLine();
 
+// Línea `mic_request` (SPEC-006 §4, CR-175): la demanda de micrófono del core
+// hacia el teléfono. Forma canónica exacta, con `on` booleano.
+std::string BuildMicRequestLine(bool on);
+
 // Línea `game_frame` con una access unit H.264 Annex B completa. `annexBBase64Url`
 // ya viene codificado. `ts_capture_us` es monotónico y `idr` marca las unidades
 // que llevan SPS/PPS (SPEC-003 §4): el servidor solo relaya H.264.
@@ -115,6 +123,11 @@ public:
 private:
     std::string m_buffer;
 };
+
+// Parseo estricto de una línea `mic_chunk` (sin `\n`, SPEC-006 §4): `samples`
+// 32..32000 y `data` base64url de exactamente 2·samples bytes PCM s16le mono.
+// Devuelve las muestras en orden de reproducción (s16 host).
+bool ParseMicChunk(std::string_view line, std::vector<int16_t>& out);
 
 // Parseo estricto de una línea `input_report` (sin `\n`). Devuelve false ante
 // cualquier desviación: `type` distinto, campo desconocido o faltante, valor no

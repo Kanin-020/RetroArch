@@ -43,8 +43,16 @@ enum video_screen_layout
    VIDEO_SCREEN_LAYOUT_VERTICAL = 0,
    VIDEO_SCREEN_LAYOUT_HORIZONTAL,
    VIDEO_SCREEN_LAYOUT_AUTO,
+   VIDEO_SCREEN_LAYOUT_TWINPAD,
    VIDEO_SCREEN_LAYOUT_LAST
 };
+
+/* The Screen Layout row offers Twinpad only in a build that has the host. */
+#ifdef HAVE_TWINPAD
+#define VIDEO_SCREEN_LAYOUT_SETTING_MAX VIDEO_SCREEN_LAYOUT_TWINPAD
+#else
+#define VIDEO_SCREEN_LAYOUT_SETTING_MAX VIDEO_SCREEN_LAYOUT_AUTO
+#endif
 
 /* video_split_screens: a frame from a core that gives no view map, cut
  * into two screens of its own (video_views_split()) */

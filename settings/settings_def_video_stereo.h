@@ -24,9 +24,9 @@ S_ACTION(VIDEO_GAME_SCREENS_SETTINGS,
       "Arrange the screens of cores that have more than one, and choose where each appears.")
 S_UINT_EX(video_screen_layout, VIDEO_SCREEN_LAYOUT,
       "video_screen_layout",
-      0, SD_FLAG_NONE, SDESC_RANGE_MINMAX, 0, 0, 2, 1, 0, setting_action_ok_uint, setting_get_string_representation_video_screen_layout, NULL, NULL, NULL, NULL, ST_UI_TYPE_UINT_COMBOBOX,
+      0, SD_FLAG_NONE, SDESC_RANGE_MINMAX, 0, 0, VIDEO_SCREEN_LAYOUT_SETTING_MAX, 1, 0, setting_action_ok_uint, setting_get_string_representation_video_screen_layout, NULL, NULL, NULL, NULL, ST_UI_TYPE_UINT_COMBOBOX,
       "Screen Layout",
-      "How to arrange the screens of multi-screen systems.")
+      "How to arrange the screens of multi-screen systems. Twinpad keeps the top screen on the PC and sends the bottom screen to the phone.")
 S_UINT_EX(video_split_screens, VIDEO_SPLIT_SCREENS,
       "video_split_screens",
       0, SD_FLAG_NONE, SDESC_RANGE_MINMAX, 0, 0, 2, 1, 0, setting_action_ok_uint, setting_get_string_representation_video_split_screens, NULL, NULL, setting_uint_action_left_with_refresh, setting_uint_action_right_with_refresh, ST_UI_TYPE_UINT_COMBOBOX,

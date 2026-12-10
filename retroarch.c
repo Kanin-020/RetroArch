@@ -10434,6 +10434,14 @@ bool retroarch_main_init_core(int argc, char *argv[],
    if (frontend_driver_can_set_screen_brightness())
       frontend_driver_set_screen_brightness(settings->uints.screen_brightness);
 
+   /* CR-175: el core pide GET_MICROPHONE_INTERFACE desde
+    * retro_set_environment() durante CMD_EVENT_CORE_INIT. El plugin tiene
+    * que estar cargado ANTES para que esa consulta reciba la interfaz del
+    * teléfono en vez del driver nativo (o de un fallo definitivo). */
+#ifdef HAVE_TWINPAD
+   twinpad_host_init();
+#endif
+
    /* Attempt to initialize core */
    if (runloop_st->flags & RUNLOOP_FLAG_HAS_SET_CORE)
    {
@@ -10660,10 +10668,6 @@ bool retroarch_main_init_drivers(bool staged,
    if (!netplay_driver_ctl(RARCH_NETPLAY_CTL_IS_ENABLED, NULL))
 #endif
       preempt_init(runloop_st);
-#endif
-
-#ifdef HAVE_TWINPAD
-   twinpad_host_init();
 #endif
 
 #ifdef HAVE_GAME_AI

@@ -8,7 +8,7 @@
  * symbols below up by name, so the plugin can be built (and shipped) on its
  * own timeline. Keep this header C89-clean. */
 
-#define TWINPAD_API_VERSION 2
+#define TWINPAD_API_VERSION 3
 
 /* libretro pixel formats, mirrored so the plugin does not include libretro.h. */
 enum {
@@ -73,7 +73,7 @@ TWINPAD_API int twinpad_enabled(void);
 TWINPAD_API void twinpad_set_enabled(int enabled);
 
 /* Layout Twinpad: 1 reparte superior (PC) / inferior (teléfono), 0 duplica.
- * RetroArch lo fija desde su ajuste `twinpad_layout`. */
+ * RetroArch lo fija desde la opción Twinpad de `Screen Layout`. */
 TWINPAD_API void twinpad_set_layout(int enabled);
 
 /* Start/stop the network thread. `core_name` selects the screen profile and
@@ -91,6 +91,20 @@ TWINPAD_API int twinpad_frame(const void *pixels, unsigned width, unsigned heigh
 /* Last phone input. Returns 1 only while a phone is connected; after a
  * disconnect the caller must release what it held. */
 TWINPAD_API int twinpad_snapshot(twinpad_state *out);
+
+/* CR-174: snapshot de un Twinpad concreto (1..8). `twinpad_snapshot` sigue
+ * siendo el del jugador 1. Solo el jugador 1 lleva datos táctiles. */
+TWINPAD_API int twinpad_snapshot_player(unsigned player, twinpad_state *out);
+
+/* CR-175: micrófono del teléfono para cores que usan la interfaz de libretro.
+ * `twinpad_mic_open` abre una sesión lógica (rate = tasa que pedirá el core; 0
+ * = 32000) y `twinpad_mic_set_state` publica `mic_request` on/off en el wire.
+ * `twinpad_mic_read` devuelve muestras s16 a `rate` Hz (0 = 32000) o 0 si no
+ * hay demanda. La cola es drop-old de 1 s y se alimenta con `mic_chunk`. */
+TWINPAD_API int twinpad_mic_open(unsigned rate);
+TWINPAD_API void twinpad_mic_close(void);
+TWINPAD_API void twinpad_mic_set_state(int on);
+TWINPAD_API int twinpad_mic_read(int16_t *samples, unsigned count, unsigned rate);
 
 /* Geometry of the published screen inside the core frame, 0..1. */
 TWINPAD_API int twinpad_screen_rect(float *x, float *y, float *w, float *h);

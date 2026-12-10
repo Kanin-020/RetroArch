@@ -108,21 +108,56 @@ int twinpad_frame(const void* pixels, unsigned width, unsigned height, size_t pi
 }
 
 int twinpad_snapshot(twinpad_state* out) {
-    if (out == nullptr || !twinpad_connected())
+    return twinpad_snapshot_player(1, out);
+}
+
+int twinpad_snapshot_player(unsigned player, twinpad_state* out) {
+    if (out == nullptr || !twinpad_connected() || player < 1 ||
+        player > twinpad::kMaxTwinpadPlayers)
         return 0;
 
     twinpad::InputReport report;
-    if (!sClient.takeInput(report)) {
+    if (!sClient.takeInput(static_cast<uint8_t>(player), report)) {
         std::memset(out, 0, sizeof(*out));
         return 1;
     }
 
     twinpad::mapInput(report, *out);
-    out->has_touch = report.touchPressed ? 1 : 0;
-    out->touch_x = report.touchX;
-    out->touch_y = report.touchY;
-    out->touch_pressed = report.touchPressed ? 1 : 0;
+    // CR-174: el táctil compartido es el del jugador 1; los demás no lo llevan.
+    const bool touch = player == 1 && report.touchPressed;
+    out->has_touch = touch ? 1 : 0;
+    out->touch_x = player == 1 ? report.touchX : 0;
+    out->touch_y = player == 1 ? report.touchY : 0;
+    out->touch_pressed = touch ? 1 : 0;
     return 1;
+}
+
+int twinpad_mic_open(unsigned rate) {
+    (void)rate;
+    if (!sEnabled.load(std::memory_order_acquire))
+        return 0;
+    if (!sStarted.load(std::memory_order_acquire))
+        twinpad_start(nullptr);
+    // Una apertura nueva no arrastra PCM de una demanda anterior. El core
+    // activa el micrófono con `twinpad_mic_set_state(1)` cuando lo necesita.
+    sClient.setMicDemand(false);
+    return 1;
+}
+
+void twinpad_mic_close(void) {
+    sClient.setMicDemand(false);
+}
+
+void twinpad_mic_set_state(int on) {
+    if (!sEnabled.load(std::memory_order_acquire))
+        return;
+    sClient.setMicDemand(on != 0);
+}
+
+int twinpad_mic_read(int16_t* samples, unsigned count, unsigned rate) {
+    if (samples == nullptr || count == 0)
+        return 0;
+    return static_cast<int>(sClient.readMic(samples, count, rate));
 }
 
 int twinpad_top_rect(unsigned width, unsigned height, unsigned* x, unsigned* y, unsigned* w,

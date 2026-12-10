@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <utility>
 
 namespace twinpad {
 namespace {
@@ -304,6 +305,11 @@ std::string BuildAnnounceLine() {
         "\",\"capabilities\":[\"second_screen\",\"input_consumption\"]}";
 }
 
+std::string BuildMicRequestLine(bool on) {
+    return on ? "{\"type\":\"mic_request\",\"on\":true}"
+              : "{\"type\":\"mic_request\",\"on\":false}";
+}
+
 std::string BuildFrameLine(uint64_t gfn, uint16_t width, uint16_t height,
     uint64_t timestampUs, bool idr, std::string_view annexBBase64Url) {
     std::string line;
@@ -378,6 +384,75 @@ bool DecodeBase64Url(std::string_view text, std::vector<uint8_t>& out) {
     return true;
 }
 
+bool ParseMicChunk(std::string_view line, std::vector<int16_t>& out) {
+    Scanner scanner(line);
+    if (!scanner.accept('{')) {
+        return false;
+    }
+
+    bool haveType = false;
+    bool haveSamples = false;
+    bool haveData = false;
+    long long samples = 0;
+    std::vector<uint8_t> bytes;
+
+    bool first = true;
+    for (;;) {
+        if (scanner.accept('}')) {
+            break;
+        }
+        if (!first && !scanner.accept(',')) {
+            return false;
+        }
+        first = false;
+
+        std::string key;
+        if (!scanner.parseString(key) || !scanner.accept(':')) {
+            return false;
+        }
+        if (key == "type") {
+            std::string type;
+            if (!scanner.parseString(type) || type != "mic_chunk" || haveType) {
+                return false;
+            }
+            haveType = true;
+        } else if (key == "samples") {
+            if (!readInteger(scanner, 32, 32000, samples) || haveSamples) {
+                return false;
+            }
+            haveSamples = true;
+        } else if (key == "data") {
+            std::string encoded;
+            // 32000 muestras s16 = 64000 bytes; su base64url no puede superar
+            // este tamaño. Se rechaza antes de decodificar para no reservar de más.
+            if (haveData || !scanner.parseString(encoded) || encoded.size() > 85336 ||
+                !DecodeBase64Url(encoded, bytes)) {
+                return false;
+            }
+            haveData = true;
+        } else {
+            // deny_unknown_fields: el Servidor cerraría el canal por esto.
+            return false;
+        }
+    }
+
+    if (!scanner.atEnd() || !haveType || !haveSamples || !haveData) {
+        return false;
+    }
+    if (bytes.size() != static_cast<size_t>(samples) * 2u) {
+        return false;
+    }
+
+    std::vector<int16_t> pcm(static_cast<size_t>(samples));
+    for (size_t index = 0; index < pcm.size(); ++index) {
+        const uint16_t raw = static_cast<uint16_t>(bytes[index * 2]) |
+            static_cast<uint16_t>(static_cast<uint16_t>(bytes[index * 2 + 1]) << 8);
+        pcm[index] = static_cast<int16_t>(raw);
+    }
+    out = std::move(pcm);
+    return true;
+}
+
 void LineBuffer::append(const char* data, size_t size) {
     m_buffer.append(data, size);
 }
@@ -442,6 +517,13 @@ bool ParseInputReport(std::string_view line, InputReport& out) {
                 return false;
             }
             haveType = true;
+        } else if (key == "player") {
+            // CR-174: opcional, 1-based; ausente equivale al jugador 1.
+            // El wire admite 1..10; RetroArch solo publica puertos 0..7.
+            if (!readInteger(scanner, 1, 10, integer)) {
+                return false;
+            }
+            report.player = static_cast<uint8_t>(integer);
         } else if (key == "seq") {
             if (!readInteger(scanner, 0, 4294967295LL, integer)) {
                 return false;

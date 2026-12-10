@@ -10,6 +10,7 @@
 #include "Channels/TwinpadPad.h"
 #include "Channels/TwinpadScreen.h"
 #include "Core/TwinpadKeyframes.h"
+#include "Core/TwinpadMic.h"
 #include "Core/TwinpadProtocol.h"
 
 #include <cstdio>
@@ -87,6 +88,75 @@ void TestInputReport() {
               R"("dpad":8,"buttons":0,"extra":1})",
               report),
         "input_report: campo desconocido");
+    // TEST-0284 (CR-174): `player` opcional 1..8, ausente = Jugador 1.
+    Check(report.player == 1, "input_report: jugador por defecto");
+    Check(ParseInputReport(
+              R"({"type":"input_report","player":8,"seq":1,"stick_lx":0,"stick_ly":0,)"
+              R"("stick_rx":0,"stick_ry":0,"dpad":8,"buttons":0,"trigger_l2":0,)"
+              R"("trigger_r2":0,"touch_x":0,"touch_y":0,"touch_pressed":false})",
+              report) && report.player == 8,
+        "input_report: jugador 8");
+    Check(!ParseInputReport(
+              R"({"type":"input_report","player":0,"seq":1,"stick_lx":0,"stick_ly":0,)"
+              R"("stick_rx":0,"stick_ry":0,"dpad":8,"buttons":0,"trigger_l2":0,)"
+              R"("trigger_r2":0,"touch_x":0,"touch_y":0,"touch_pressed":false})",
+              report),
+        "input_report: jugador fuera de rango");
+}
+
+void TestMicrophone() {
+    // TEST-0285 (CR-175): `mic_request` canónico y `mic_chunk` estricto.
+    Check(BuildMicRequestLine(true) == R"({"type":"mic_request","on":true})",
+        "mic: request on");
+    Check(BuildMicRequestLine(false) == R"({"type":"mic_request","on":false})",
+        "mic: request off");
+
+    std::vector<int16_t> pcm(32);
+    pcm.front() = 1;
+    pcm.back() = -1;
+    std::vector<uint8_t> bytes;
+    for (int16_t sample : pcm) {
+        const auto raw = static_cast<uint16_t>(sample);
+        bytes.push_back(static_cast<uint8_t>(raw & 0xff));
+        bytes.push_back(static_cast<uint8_t>(raw >> 8));
+    }
+    const auto encoded = Base64UrlEncode(bytes.data(), bytes.size());
+    const std::string line =
+        "{\"type\":\"mic_chunk\",\"samples\":32,\"data\":\"" + encoded + "\"}";
+    std::vector<int16_t> parsed;
+    Check(ParseMicChunk(line, parsed) && parsed.size() == 32 && parsed.front() == 1 &&
+              parsed.back() == -1,
+        "mic_chunk: válido");
+    Check(!ParseMicChunk(
+              "{\"type\":\"mic_chunk\",\"samples\":33,\"data\":\"" + encoded + "\"}", parsed),
+        "mic_chunk: samples no coincide con data");
+    Check(!ParseMicChunk(
+              "{\"type\":\"mic_chunk\",\"samples\":32,\"data\":\"" + encoded +
+                  "\",\"extra\":1}",
+              parsed),
+        "mic_chunk: campo desconocido");
+    Check(!ParseMicChunk("{\"type\":\"mic_chunk\",\"samples\":32}", parsed),
+        "mic_chunk: falta data");
+
+    // TEST-0285 (CR-175): cola s16 drop-old de 1 s, demanda y resampling.
+    MicBuffer mic;
+    int16_t out[64]{};
+    Check(mic.read(out, 32, 32000) == 0, "mic: sin demanda no entrega");
+    mic.setDemand(true);
+    mic.push(pcm.data(), pcm.size());
+    Check(mic.read(out, 32, 32000) == 32 && out[0] == 1 && out[31] == -1,
+        "mic: entrega PCM a 32 kHz");
+    Check(mic.read(out, 32, 32000) == 32 && out[0] == 0 && out[31] == 0,
+        "mic: sin datos rellena silencio");
+
+    std::vector<int16_t> ramp(64);
+    for (size_t index = 0; index < ramp.size(); ++index)
+        ramp[index] = static_cast<int16_t>(index);
+    mic.push(ramp.data(), ramp.size());
+    Check(mic.read(out, 32, 16000) == 32 && out[0] == 0 && out[1] == 2 && out[2] == 4,
+        "mic: resamplea 32 kHz a la tasa pedida");
+    mic.setDemand(false);
+    Check(mic.read(out, 32, 32000) == 0, "mic: apagar descarta la cola");
 }
 
 void TestVideoConfig() {
@@ -249,6 +319,7 @@ int main() {
     TestBase64Url();
     TestLineBuffer();
     TestInputReport();
+    TestMicrophone();
     TestVideoConfig();
     TestForceIdr();
     TestPadMap();

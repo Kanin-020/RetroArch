@@ -20157,10 +20157,10 @@ int16_t input_driver_state_wrapper(unsigned port, unsigned device,
 #endif
 
 #ifdef HAVE_TWINPAD
-   /* El teléfono es el jugador 1: botones, sticks y el táctil de la Segunda
-    * pantalla (RETRO_DEVICE_POINTER). */
-   if (port == 0)
-      result = twinpad_host_input(device, idx, id, result);
+   /* CR-174: cada Twinpad ocupa un puerto; botones y sticks del jugador del
+    * puerto. El táctil compartido (RETRO_DEVICE_POINTER) es del puerto 0. */
+   if (port < 8)
+      result = twinpad_host_input(port, device, idx, id, result);
 #endif
 
    return result;

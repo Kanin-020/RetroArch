@@ -6,10 +6,10 @@ inferior con el layout **Twinpad**) y aplica el `input_report` del teléfono a l
 entrada del core, táctil incluido. Es un host más del contrato (SPEC-006 §7 del
 repo Twinpad); no cambia el wire.
 
-El layout **Twinpad** no es una variable de entorno: es el ajuste
-`twinpad_layout` de RetroArch (`Settings > Video > Scaling > Twinpad Layout`, o
-`twinpad_layout = "true"` en `retroarch.cfg`). Sin el ajuste, todos los layouts
-del core se duplican en PC y teléfono.
+El layout **Twinpad** no es una variable de entorno: es una opción de
+`Settings > Video > Game Screens > Screen Layout` (`Twinpad`), o
+`video_screen_layout = "3"` en `retroarch.cfg`. Sin esa opción, todos los
+layouts del core se duplican en PC y teléfono.
 
 ## Por qué es una biblioteca aparte
 
@@ -30,7 +30,7 @@ engancha en estos sitios:
 | `runloop.c` (por cuadro) | lee el cuadro cacheado con `video_driver_cached_frame_read()` y lo ofrece al plugin, que publica el cuadro completo o el recorte del layout Twinpad |
 | `gfx/video_driver.c` (por cuadro SW) | entrega al driver solo la pantalla superior cuando el ajuste Twinpad está activo; el plugin ya leyó el cuadro completo del cache |
 | `gfx/video_driver.c` (por cuadro HW) | si el core dibuja en GPU, lee el viewport presentado (`read_viewport_bgrx`/`read_viewport`, la misma vía que la grabación) y lo ofrece al plugin |
-| `input/input_driver.c` (`input_state_internal`) | mezcla botones, sticks y puntero del teléfono en el puerto 0 |
+| `input/input_driver.c` (`input_state_internal`) | mezcla botones, sticks y puntero del teléfono en el puerto del jugador |
 | `retroarch.c` (arranque/cierre) | carga la biblioteca con `dlopen()` y la descarga al salir; el hilo de red arranca con el primer cuadro y reintenta cada 2 s |
 
 ## La Segunda pantalla
@@ -40,7 +40,7 @@ se ve en el PC, sin recortar y sin tocar el layout del core. Los layouts del
 core (`top/bottom`, `left/right`, `top only`…) se ven igual en las dos
 pantallas.
 
-El layout **Twinpad** (ajuste `twinpad_layout` de RetroArch) es el único que
+El layout **Twinpad** (opción `Twinpad` de `Screen Layout`) es el único que
 reparte las pantallas: la superior se muestra **solo** en el PC y la inferior
 **solo** en el teléfono. DS y 3DS dibujan las dos pantallas en un solo
 framebuffer y libretro no tiene una API de segunda pantalla, así que en este
@@ -54,13 +54,34 @@ layout el host **recorta** las dos vistas:
 
 El viewport del PC se recalcula con el aspecto de esa mitad (4:3 en los
 layouts de DS), así que la pantalla superior no sale estirada. El recorte del
-PC se aplica a cuadros de software; con render por GPU el PC sigue mostrando el
-cuadro completo y el teléfono recibe igualmente la mitad inferior.
+PC se aplica a cuadros de software y no depende de que el plugin esté cargado:
+si falta la biblioteca, el host recorta igualmente. Con render por GPU el PC
+sigue mostrando el cuadro completo y el teléfono recibe igualmente la mitad
+inferior.
 
 `TWINPAD_SCREEN=top|bottom|left|right|full` fija el recorte del teléfono a mano
 y tiene precedencia sobre el layout. El táctil del teléfono se mapea al puntero
 del core (`RETRO_DEVICE_POINTER`) con las coordenadas normalizadas a lo que el
 teléfono muestra: es el equivalente al `tpData` de Cemu.
+
+Con el plugin cargado, el host también responde
+`RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE` con el micrófono del teléfono
+(CR-175). Los cores que usan la interfaz de micrófono de libretro reciben PCM
+s16le mono: `open_mic` fija la tasa, `set_mic_state(true)` publica
+`mic_request on=true` y `read_mic` entrega una cola drop-old de 1 s resampleada
+desde 32 kHz. Sin demanda no se envía `on` ni se consume la cola. El micrófono
+queda **experimental** hasta probarlo con un core y un teléfono reales.
+
+**El core debe implementar la interfaz.** melonDS DS la usa; DeSmuME y
+DeSmuME 2015 solo ofrecen ruido interno/aleatorio, no leen un micrófono físico
+y no llaman a `GET_MICROPHONE_INTERFACE`, así que el teléfono no puede
+alimentarlos por esta vía.
+
+En melonDS DS, configura `Core Options → Audio → Microphone Input Mode =
+Microphone` y `Microphone Button Mode = Always` (o mantén pulsado el botón
+«Microphone»). El valor por defecto de ese botón es `Hold`: el core abre el
+micrófono, pero no llama a `set_mic_state(true)` ni pide muestras hasta que se
+pulsa, así que el juego recibe silencio.
 
 ## Compilar
 
@@ -87,8 +108,13 @@ make -j
 El pegamento busca la biblioteca, por orden:
 
 1. `TWINPAD_PLUGIN=/ruta/libtwinpad.so`;
-2. `./libtwinpad.so` en el directorio de trabajo;
-3. `libtwinpad.so` por la búsqueda del cargador (`LD_LIBRARY_PATH`, rpath, caché).
+2. junto al ejecutable, en `twinpad/build/libtwinpad.so` (o `.dylib`/`.dll`),
+   que es el layout del repo;
+3. `./libtwinpad.so` en el directorio de trabajo;
+4. `libtwinpad.so` por la búsqueda del cargador (`LD_LIBRARY_PATH`, rpath, caché).
+
+Así se puede lanzar el `retroarch` del repo desde cualquier directorio sin
+exportar `TWINPAD_PLUGIN`.
 
 Variables:
 
@@ -96,12 +122,45 @@ Variables:
 |---|---|
 | `TWINPAD_PLUGIN` | ruta explícita de la biblioteca |
 | `TWINPAD=0` | desactiva el host sin quitar la biblioteca |
-| `TWINPAD_LAYOUT` | override de desarrollo: `twinpad` activa el layout sin tocar el ajuste de RetroArch |
+| `TWINPAD_LAYOUT` | override de desarrollo: `twinpad` activa el layout sin tocar `Screen Layout` |
 | `TWINPAD_SCREEN` | recorte explícito de la Segunda pantalla (ver arriba) |
 | `TWINPAD_IPC_PORT` | puerto del Servidor, solo al compilar el plugin |
 
 El `game_id` anunciado es `retroarch` y el anuncio sale por el canal primario
 (`127.0.0.1:8421`), igual que Cemu, Dusklight y Eden Duo.
+
+## Diagnóstico
+
+Con `--verbose`, el arranque deja estas líneas:
+
+```
+[Twinpad] layout on.
+[Twinpad] plugin loaded; Screen Layout=3; Twinpad=1; ...
+```
+
+Y cada cambio de estado del envío al teléfono:
+
+```
+[Twinpad] phone frame on (960x720).
+[Twinpad] phone frame waiting (960x720).
+```
+
+Para el micrófono, un core que use la interfaz deja además:
+
+```
+[Twinpad] microphone interface exposed to core.
+[Twinpad] microphone open rate=48000.
+[Twinpad] microphone state=1.
+[Twinpad] microphone first read=480 samples.
+```
+
+Si no aparece `microphone open`, ese core no está usando la interfaz de
+micrófono de libretro.
+
+`waiting` significa que el plugin está cargado pero no hay teléfono conectado al
+Servidor; el PC sigue recortando si el layout es Twinpad. Si no aparece ninguna
+línea `plugin loaded`, el host no encontró la biblioteca y el teléfono no puede
+recibir imagen.
 
 ## Límites de esta primera versión
 
@@ -128,3 +187,5 @@ El `game_id` anunciado es `retroarch` y el anuncio sale por el canal primario
   libre del vídeo u oculta los controles.
 - No hay inercia, rumble ni cambio de pantalla: el wire los define para otros
   hosts y aquí no hay aún consumidor.
+- El micrófono depende de que el core use la interfaz de libretro; no sustituye
+  al driver de micrófono de RetroArch ni activa `microphone_enable`.

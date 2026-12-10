@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Core/TwinpadKeyframes.h"
+#include "Core/TwinpadMic.h"
 #include "Core/TwinpadProtocol.h"
 #include "Video/TwinpadH264.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -52,6 +54,15 @@ public:
     // Último snapshot aceptado. Devuelve false antes del primer reporte y tras
     // una desconexión (el llamador debe limpiar el pad virtual).
     bool takeInput(InputReport& out) const;
+    // CR-174: snapshot del jugador indicado (1..8).
+    bool takeInput(uint8_t player, InputReport& out) const;
+
+    // CR-175: demanda de micrófono del core. El hilo de red publica
+    // `mic_request` en la próxima vuelta (y al reconectar). Cambiarla descarta
+    // el PCM pendiente para no reproducir audio de una demanda anterior.
+    void setMicDemand(bool on);
+    // Consume PCM s16 de la cola del micrófono; 0 si no hay demanda vigente.
+    size_t readMic(int16_t* samples, size_t count, unsigned rate);
 
     bool connected() const { return mConnected.load(); }
     uint64_t framesSent() const { return mFramesSent.load(); }
@@ -81,10 +92,16 @@ private:
     mutable std::mutex mMutex;
     std::condition_variable mWake;
     std::optional<Frame> mPendingFrame;
-    InputReport mInput{};
-    bool mHasInput = false;
+    // CR-174: un snapshot y una serie `seq` por jugador.
+    std::array<InputReport, kMaxTwinpadPlayers> mInputs{};
+    std::array<bool, kMaxTwinpadPlayers> mHasInput{};
     // CR-173: reconoce la serie nueva de una app reabierta (el socket sigue vivo).
-    InputSequenceGate mSeq;
+    std::array<InputSequenceGate, kMaxTwinpadPlayers> mSeq;
+
+    // CR-175: demanda de micrófono y cola alimentada por `mic_chunk`.
+    MicBuffer mMic;
+    std::atomic<bool> mMicKnown{false};
+    std::atomic<bool> mMicRequested{false};
 
     std::atomic<bool> mRunning{false};
     std::atomic<bool> mConnected{false};

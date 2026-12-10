@@ -11,6 +11,7 @@ pkg_check_modules(OPENH264 REQUIRED IMPORTED_TARGET openh264)
 
 set(TWINPAD_SOURCES
     src/Core/TwinpadProtocol.cpp
+    src/Core/TwinpadMic.cpp
     src/Core/TwinpadSocket.cpp
     src/Video/TwinpadH264.cpp
     src/Channels/TwinpadPad.cpp
@@ -40,6 +41,7 @@ if(TWINPAD_BUILD_TESTS)
     add_executable(twinpad_core_test
         tests/twinpad_core_test.cpp
         src/Core/TwinpadProtocol.cpp
+        src/Core/TwinpadMic.cpp
         src/Channels/TwinpadPad.cpp
         src/Channels/TwinpadScreen.cpp)
     target_include_directories(twinpad_core_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src

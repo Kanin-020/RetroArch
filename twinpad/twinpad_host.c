@@ -1,9 +1,14 @@
 #include "twinpad_host.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "configuration.h"
+
+#include <file/file_path.h>
+
+#include "../gfx/video_views.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -26,12 +31,19 @@ typedef void (*twinpad_stop_t)(void);
 typedef int (*twinpad_frame_t)(const void *, unsigned, unsigned, size_t,
       unsigned);
 typedef int (*twinpad_snapshot_t)(twinpad_state *);
+typedef int (*twinpad_snapshot_player_t)(unsigned, twinpad_state *);
 typedef int (*twinpad_screen_rect_t)(float *, float *, float *, float *);
+typedef int (*twinpad_mic_open_t)(unsigned);
+typedef void (*twinpad_mic_close_t)(void);
+typedef void (*twinpad_mic_set_state_t)(int);
+typedef int (*twinpad_mic_read_t)(int16_t *, unsigned, unsigned);
 
 static int s_loaded;
 static int s_disabled;
+static int s_forced_off;
 static int s_started;
 static int s_layout = -1;
+static int s_frame_ok = -1;
 #ifdef _WIN32
 static HMODULE s_handle;
 #else
@@ -49,7 +61,50 @@ static twinpad_start_t s_start;
 static twinpad_stop_t s_stop;
 static twinpad_frame_t s_frame;
 static twinpad_snapshot_t s_snapshot;
+static twinpad_snapshot_player_t s_snapshot_player;
 static twinpad_screen_rect_t s_screen_rect;
+static twinpad_mic_open_t s_mic_open;
+static twinpad_mic_close_t s_mic_close;
+static twinpad_mic_set_state_t s_mic_set_state;
+static twinpad_mic_read_t s_mic_read;
+
+/* El puntero de `retro_microphone_t` es opaco para RetroArch. Mientras el
+ * plugin tenga abierta una sesión lógica, este dummy identifica el handle. */
+static int s_mic_handle;
+static int s_mic_open_flag;
+static int s_mic_active;
+static unsigned s_mic_rate = 32000;
+
+static int twinpad_host_layout_enabled(void);
+
+/* El mismo reparto que Channels/TwinpadScreen.*: el PC se queda con la
+ * pantalla superior (apilada) o izquierda (lado a lado). Sirve cuando el
+ * plugin no está cargado, para que el ajuste recorte el PC igualmente. */
+static int twinpad_layout_top_rect(unsigned width, unsigned height,
+      unsigned *x, unsigned *y, unsigned *w, unsigned *h)
+{
+   if (!width || !height)
+      return 0;
+   if (     (unsigned long long)height * 100ull
+         >= (unsigned long long)width * 115ull)
+   {
+      *x = 0;
+      *y = 0;
+      *w = width;
+      *h = (height + 1) / 2;
+      return *h ? 1 : 0;
+   }
+   if (     (unsigned long long)width * 100ull
+         >= (unsigned long long)height * 200ull)
+   {
+      *x = 0;
+      *y = 0;
+      *w = (width + 1) / 2;
+      *h = height;
+      return *w ? 1 : 0;
+   }
+   return 0;
+}
 
 static void twinpad_host_clear_symbols(void)
 {
@@ -64,7 +119,14 @@ static void twinpad_host_clear_symbols(void)
    s_stop         = NULL;
    s_frame        = NULL;
    s_snapshot     = NULL;
+   s_snapshot_player = NULL;
    s_screen_rect  = NULL;
+   s_mic_open     = NULL;
+   s_mic_close    = NULL;
+   s_mic_set_state = NULL;
+   s_mic_read     = NULL;
+   s_mic_open_flag = 0;
+   s_mic_active   = 0;
 }
 
 static void twinpad_host_unload(void)
@@ -79,7 +141,8 @@ static void twinpad_host_unload(void)
 #endif
       s_handle = NULL;
    }
-   s_loaded = 0;
+   s_loaded   = 0;
+   s_frame_ok = -1;
 }
 
 void twinpad_host_init(void)
@@ -91,20 +154,54 @@ void twinpad_host_init(void)
       return;
    if (off && off[0] == '0' && off[1] == '\0')
    {
-      s_disabled = 1;
+      s_forced_off = 1;
+      s_disabled   = 1;
       return;
    }
 
 #ifdef _WIN32
-   s_handle = LoadLibraryA(path ? path : "twinpad.dll");
+   if (path)
+      s_handle = LoadLibraryA(path);
+   else
+   {
+      char app[PATH_MAX_LENGTH];
+      char dir[PATH_MAX_LENGTH];
+      char local[PATH_MAX_LENGTH];
+      app[0] = dir[0] = local[0] = '\0';
+      fill_pathname_application_path(app, sizeof(app));
+      if (app[0])
+      {
+         fill_pathname_basedir(dir, app, sizeof(dir));
+         snprintf(local, sizeof(local), "%stwinpad\\build\\twinpad.dll", dir);
+         s_handle = LoadLibraryA(local);
+      }
+      if (!s_handle)
+         s_handle = LoadLibraryA("twinpad.dll");
+   }
 #else
    if (path)
       s_handle = dlopen(path, RTLD_NOW);
    else
    {
-      /* Directorio de trabajo primero; luego la búsqueda del cargador
-       * (LD_LIBRARY_PATH, rpath, caché). */
-      s_handle = dlopen("./libtwinpad.so", RTLD_NOW);
+      char app[PATH_MAX_LENGTH];
+      char dir[PATH_MAX_LENGTH];
+      char local[PATH_MAX_LENGTH];
+      /* Junto al ejecutable (el layout del repo), luego el directorio de
+       * trabajo y por último la búsqueda del cargador. */
+      app[0] = dir[0] = local[0] = '\0';
+      fill_pathname_application_path(app, sizeof(app));
+      if (app[0])
+      {
+         fill_pathname_basedir(dir, app, sizeof(dir));
+#ifdef __APPLE__
+         snprintf(local, sizeof(local), "%stwinpad/build/libtwinpad.dylib", dir);
+#else
+         snprintf(local, sizeof(local), "%stwinpad/build/libtwinpad.so", dir);
+#endif
+         s_handle = dlopen(local, RTLD_NOW);
+      }
+      if (!s_handle)
+         s_handle = dlopen("./libtwinpad.so", RTLD_NOW);
       if (!s_handle)
          s_handle = dlopen("libtwinpad.so", RTLD_NOW);
    }
@@ -128,7 +225,12 @@ void twinpad_host_init(void)
    s_stop        = (twinpad_stop_t)GetProcAddress(s_handle, "twinpad_stop");
    s_frame       = (twinpad_frame_t)GetProcAddress(s_handle, "twinpad_frame");
    s_snapshot    = (twinpad_snapshot_t)GetProcAddress(s_handle, "twinpad_snapshot");
+   s_snapshot_player = (twinpad_snapshot_player_t)GetProcAddress(s_handle, "twinpad_snapshot_player");
    s_screen_rect = (twinpad_screen_rect_t)GetProcAddress(s_handle, "twinpad_screen_rect");
+   s_mic_open    = (twinpad_mic_open_t)GetProcAddress(s_handle, "twinpad_mic_open");
+   s_mic_close   = (twinpad_mic_close_t)GetProcAddress(s_handle, "twinpad_mic_close");
+   s_mic_set_state = (twinpad_mic_set_state_t)GetProcAddress(s_handle, "twinpad_mic_set_state");
+   s_mic_read    = (twinpad_mic_read_t)GetProcAddress(s_handle, "twinpad_mic_read");
 #else
    s_api_version = (twinpad_api_version_t)dlsym(s_handle, "twinpad_api_version");
    s_available   = (twinpad_available_t)dlsym(s_handle, "twinpad_available");
@@ -141,12 +243,18 @@ void twinpad_host_init(void)
    s_stop        = (twinpad_stop_t)dlsym(s_handle, "twinpad_stop");
    s_frame       = (twinpad_frame_t)dlsym(s_handle, "twinpad_frame");
    s_snapshot    = (twinpad_snapshot_t)dlsym(s_handle, "twinpad_snapshot");
+   s_snapshot_player = (twinpad_snapshot_player_t)dlsym(s_handle, "twinpad_snapshot_player");
    s_screen_rect = (twinpad_screen_rect_t)dlsym(s_handle, "twinpad_screen_rect");
+   s_mic_open    = (twinpad_mic_open_t)dlsym(s_handle, "twinpad_mic_open");
+   s_mic_close   = (twinpad_mic_close_t)dlsym(s_handle, "twinpad_mic_close");
+   s_mic_set_state = (twinpad_mic_set_state_t)dlsym(s_handle, "twinpad_mic_set_state");
+   s_mic_read    = (twinpad_mic_read_t)dlsym(s_handle, "twinpad_mic_read");
 #endif
 
    if (   !s_api_version || !s_available || !s_connected || !s_enabled
        || !s_set_enabled || !s_set_layout || !s_start || !s_stop
        || !s_frame || !s_snapshot || !s_screen_rect || !s_top_rect
+       || !s_mic_open || !s_mic_close || !s_mic_set_state || !s_mic_read
        || s_api_version() != TWINPAD_API_VERSION || !s_available())
    {
       RARCH_WARN("[Twinpad] plugin ABI mismatch; second screen and phone input disabled.\n");
@@ -158,7 +266,9 @@ void twinpad_host_init(void)
    s_loaded = 1;
    s_layout = -1;
    twinpad_host_layout_sync();
-   RARCH_LOG("[Twinpad] plugin loaded; second screen and phone input enabled.\n");
+   RARCH_LOG("[Twinpad] plugin loaded; Screen Layout=%u; Twinpad=%d; second screen and phone input enabled.\n",
+         config_get_ptr() ? config_get_ptr()->uints.video_screen_layout : 0,
+         twinpad_host_layout_enabled());
 }
 
 void twinpad_host_shutdown(void)
@@ -169,19 +279,25 @@ void twinpad_host_shutdown(void)
    twinpad_host_unload();
 }
 
+static int twinpad_host_layout_enabled(void)
+{
+   settings_t *settings = config_get_ptr();
+   return settings && settings->uints.video_screen_layout
+         == VIDEO_SCREEN_LAYOUT_TWINPAD;
+}
+
 void twinpad_host_layout_sync(void)
 {
-   settings_t *settings;
    int enabled;
 
    if (!s_loaded || !s_set_layout)
       return;
-   settings = config_get_ptr();
-   enabled  = (settings && settings->bools.twinpad_layout) ? 1 : 0;
+   enabled = twinpad_host_layout_enabled();
    if (enabled == s_layout)
       return;
    s_set_layout(enabled);
    s_layout = enabled;
+   RARCH_LOG("[Twinpad] layout %s.\n", enabled ? "on" : "off");
 }
 
 int twinpad_host_top_rect(unsigned width, unsigned height,
@@ -191,23 +307,135 @@ int twinpad_host_top_rect(unsigned width, unsigned height,
    unsigned y = 0;
    unsigned w = 0;
    unsigned h = 0;
-   settings_t *settings;
 
-   if (!out_width || !out_height || width == 0 || height == 0)
+   if (   !out_width || !out_height || width == 0 || height == 0
+       || s_forced_off)
       return 0;
    *out_width  = width;
    *out_height = height;
-   if (!s_loaded || !s_set_layout || !s_top_rect)
+   if (!twinpad_host_layout_enabled())
       return 0;
-   settings = config_get_ptr();
-   if (!settings || !settings->bools.twinpad_layout)
-      return 0;
-   twinpad_host_layout_sync();
-   if (!s_top_rect(width, height, &x, &y, &w, &h) || x != 0 || y != 0
-         || w == 0 || h == 0)
+   if (s_loaded && s_set_layout && s_top_rect)
+   {
+      twinpad_host_layout_sync();
+      if (     s_top_rect(width, height, &x, &y, &w, &h)
+            && x == 0 && y == 0 && w != 0 && h != 0)
+      {
+         *out_width  = w;
+         *out_height = h;
+         return 1;
+      }
+   }
+   if (!twinpad_layout_top_rect(width, height, &x, &y, &w, &h))
       return 0;
    *out_width  = w;
    *out_height = h;
+   return 1;
+}
+
+static retro_microphone_t *twinpad_host_mic_open(
+      const retro_microphone_params_t *params)
+{
+   unsigned rate = params && params->rate ? params->rate : 32000;
+
+   if (!s_loaded || !s_mic_open || s_mic_open_flag)
+      return NULL;
+   if (!s_started)
+   {
+      s_start(NULL);
+      s_started = 1;
+   }
+   if (!s_mic_open(rate))
+      return NULL;
+   RARCH_LOG("[Twinpad] microphone open rate=%u.\n", rate);
+   s_mic_rate      = rate;
+   s_mic_active    = 0;
+   s_mic_open_flag = 1;
+   return (retro_microphone_t *)&s_mic_handle;
+}
+
+static void twinpad_host_mic_close(retro_microphone_t *microphone)
+{
+   if (!microphone || !s_mic_open_flag)
+      return;
+   if (s_mic_close)
+      s_mic_close();
+   s_mic_open_flag = 0;
+   s_mic_active    = 0;
+}
+
+static bool twinpad_host_mic_get_params(const retro_microphone_t *microphone,
+      retro_microphone_params_t *params)
+{
+   if (!microphone || !params || !s_mic_open_flag)
+      return false;
+   params->rate = s_mic_rate ? s_mic_rate : 32000;
+   return true;
+}
+
+static bool twinpad_host_mic_set_state(retro_microphone_t *microphone,
+      bool state)
+{
+   if (!microphone || !s_mic_open_flag || !s_mic_set_state)
+      return false;
+   s_mic_active = state ? 1 : 0;
+   RARCH_LOG("[Twinpad] microphone state=%d.\n", s_mic_active);
+   s_mic_set_state(s_mic_active);
+   return true;
+}
+
+static bool twinpad_host_mic_get_state(const retro_microphone_t *microphone)
+{
+   return microphone && s_mic_open_flag && s_mic_active;
+}
+
+static int twinpad_host_mic_read(retro_microphone_t *microphone,
+      int16_t *samples, size_t num_samples)
+{
+   static int logged_read;
+   int copied;
+
+   if (!microphone || !samples || !s_mic_open_flag || !s_mic_active)
+      return -1;
+   if (num_samples == 0)
+      return 0;
+   copied = s_mic_read(samples, (unsigned)num_samples, s_mic_rate);
+   if (!logged_read)
+   {
+      RARCH_LOG("[Twinpad] microphone first read=%d samples.\n", copied);
+      logged_read = 1;
+   }
+   return copied < 0 ? -1 : copied;
+}
+
+int twinpad_host_microphone_interface(struct retro_microphone_interface *interface)
+{
+   static int logged;
+
+   if (!interface || !s_loaded || !s_mic_open || !s_mic_read)
+   {
+      if (!logged)
+      {
+         RARCH_LOG("[Twinpad] microphone interface unavailable (loaded=%d symbols=%d).\n",
+               s_loaded, (s_mic_open && s_mic_read) ? 1 : 0);
+         logged = 1;
+      }
+      return 0;
+   }
+
+   memset(interface, 0, sizeof(*interface));
+   interface->interface_version = RETRO_MICROPHONE_INTERFACE_VERSION;
+   interface->open_mic          = twinpad_host_mic_open;
+   interface->close_mic         = twinpad_host_mic_close;
+   interface->get_params        = twinpad_host_mic_get_params;
+   interface->set_mic_state     = twinpad_host_mic_set_state;
+   interface->get_mic_state     = twinpad_host_mic_get_state;
+   interface->read_mic          = twinpad_host_mic_read;
+   if (!logged)
+   {
+      RARCH_LOG("[Twinpad] microphone interface exposed to core.\n");
+      logged = 1;
+   }
    return 1;
 }
 
@@ -226,6 +454,8 @@ int twinpad_host_connected(void)
 void twinpad_host_frame(const void *data, unsigned width, unsigned height,
       size_t pitch, unsigned pix_fmt)
 {
+   int ok;
+
    if (!s_loaded || !s_frame || !data || width == 0 || height == 0)
       return;
    if (!s_started)
@@ -234,7 +464,13 @@ void twinpad_host_frame(const void *data, unsigned width, unsigned height,
       s_started = 1;
    }
    twinpad_host_layout_sync();
-   s_frame(data, width, height, pitch, pix_fmt);
+   ok = s_frame(data, width, height, pitch, pix_fmt);
+   if (ok != s_frame_ok)
+   {
+      RARCH_LOG("[Twinpad] phone frame %s (%ux%u).\n",
+            ok ? "on" : "waiting", width, height);
+      s_frame_ok = ok;
+   }
 }
 
 static int16_t twinpad_host_merge_axis(int16_t current, int value)
@@ -276,14 +512,25 @@ static int16_t twinpad_host_pointer(const twinpad_state *state, unsigned id)
    return 0;
 }
 
-int16_t twinpad_host_input(unsigned device, unsigned idx, unsigned id,
-      int16_t result)
+int16_t twinpad_host_input(unsigned port, unsigned device, unsigned idx,
+      unsigned id, int16_t result)
 {
    twinpad_state state;
 
-   if (!s_loaded || !s_snapshot)
+   if (!s_loaded)
       return result;
-   if (!s_snapshot(&state))
+   /* CR-174: cada puerto lee su Twinpad; sin el símbolo nuevo solo el 1. */
+   if (s_snapshot_player)
+   {
+      if (!s_snapshot_player(port + 1, &state))
+         return result;
+   }
+   else if (port == 0 && s_snapshot)
+   {
+      if (!s_snapshot(&state))
+         return result;
+   }
+   else
       return result;
 
    switch (device & RETRO_DEVICE_MASK)
