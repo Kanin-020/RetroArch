@@ -12,6 +12,7 @@
 #include "Core/TwinpadKeyframes.h"
 #include "Core/TwinpadMic.h"
 #include "Core/TwinpadProtocol.h"
+#include "Video/TwinpadScale.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -312,6 +313,40 @@ void TestCropRgb565() {
         "crop: RGB565 -> RGBA rojo");
 }
 
+// TEST-0290 (CR-179): la resolución de `video_config` es un marco de calidad;
+// el contenido se encuadra con su relación de aspecto y barras negras, y el
+// frame codificado mide exactamente el marco pedido.
+void TestVideoFrameFit() {
+    const FitRect pillar = fitPreservingAspect(256, 192, 1920, 1080);
+    Check(pillar.width == 1440 && pillar.height == 1080, "encuadre: 4:3 en 16:9 ocupa 1440x1080");
+    Check(pillar.x == 240 && pillar.y == 0, "encuadre: 4:3 en 16:9 queda centrado");
+
+    const FitRect same = fitPreservingAspect(1280, 720, 1920, 1080);
+    Check(same.width == 1920 && same.height == 1080 && same.x == 0 && same.y == 0,
+        "encuadre: misma relación llena el marco");
+
+    const FitRect tall = fitPreservingAspect(256, 384, 1920, 1080);
+    Check(tall.width == 720 && tall.height == 1080 && tall.x == 600,
+        "encuadre: 2:3 en 16:9 conserva la forma");
+
+    const FitRect ultrawide = fitPreservingAspect(2560, 1080, 1920, 1080);
+    Check(ultrawide.width == 1920 && ultrawide.height == 810 && ultrawide.y == 135,
+        "encuadre: 21:9 en 16:9 deja bandas");
+
+    // 4x2 rojo dentro de un marco 4x4: contenido de 4x2 en la fila 1 y barras
+    // negras opacas arriba y abajo.
+    const uint8_t red[4 * 2 * 4] = {
+        255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255,
+        255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255};
+    std::vector<uint8_t> frame;
+    letterboxRgba(red, 4, 2, 4, 4, fitPreservingAspect(4, 2, 4, 4), frame);
+    Check(frame.size() == 4 * 4 * 4, "encuadre: el marco codificado es el pedido");
+    Check(frame[0] == 0 && frame[3] == 255, "encuadre: la barra es negra opaca");
+    Check(frame[(1 * 4 + 0) * 4] == 255 && frame[(2 * 4 + 3) * 4] == 255,
+        "encuadre: el contenido se copia dentro del marco");
+    Check(frame[(3 * 4 + 0) * 4] == 0, "encuadre: la barra inferior no lleva contenido");
+}
+
 }  // namespace
 
 int main() {
@@ -328,6 +363,7 @@ int main() {
     TestScreenRect();
     TestCropXrgb();
     TestCropRgb565();
+    TestVideoFrameFit();
     if (sFailures != 0) {
         std::fprintf(stderr, "%d fallo(s)\n", sFailures);
         return EXIT_FAILURE;

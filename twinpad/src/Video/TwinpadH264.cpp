@@ -1,4 +1,5 @@
 #include "Video/TwinpadH264.h"
+#include "Video/TwinpadScale.h"
 
 #include <wels/codec_api.h>
 
@@ -247,9 +248,13 @@ bool H264Encoder::encode(const uint8_t* rgba, uint32_t width, uint32_t height,
         config.height != 0 ? evenDimension(config.height, kMaxHeight) : height;
     const int bitrateKbps = std::clamp(config.bitrateKbps, 1000, 30000);
 
+    // CR-179: `video_config` fija el marco de emisión, no la geometría. El
+    // contenido conserva su relación de aspecto (centrado con barras negras)
+    // y el frame codificado mide exactamente el marco pedido.
+    const FitRect fit = fitPreservingAspect(width, height, targetWidth, targetHeight);
     const uint8_t* pixels = rgba;
-    if (targetWidth != width || targetHeight != height) {
-        scaleRgbaNearest(rgba, width, height, targetWidth, targetHeight, mScaled);
+    if (fit.width != width || fit.height != height || fit.x != 0 || fit.y != 0) {
+        letterboxRgba(rgba, width, height, targetWidth, targetHeight, fit, mScaled);
         pixels = mScaled.data();
     }
 
