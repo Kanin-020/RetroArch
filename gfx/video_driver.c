@@ -7499,6 +7499,25 @@ void video_driver_publish_vp_params(void)
    v[1]  = (int)retroarch_get_rotation();
    v[2]  = (int)retroarch_get_core_requested_rotation();
    v[3]  = video_float_bits(VIDEO_DRIVER_ASPECT_RATIO(video_st));
+#ifdef HAVE_TWINPAD
+   /* El layout Twinpad deja solo la pantalla superior en el PC: el
+    * viewport se calcula con el aspecto de ese recorte, no con el del
+    * cuadro apilado/lado a lado completo. */
+   {
+      unsigned twinpad_w = 0;
+      unsigned twinpad_h = 0;
+      if (     !video_driver_is_hw_context()
+            && !video_driver_cached_frame_is_hw_render()
+            && video_st->av_info.geometry.base_width
+            && video_st->av_info.geometry.base_height
+            && twinpad_host_top_rect(
+               video_st->av_info.geometry.base_width,
+               video_st->av_info.geometry.base_height,
+               &twinpad_w, &twinpad_h)
+            && twinpad_h)
+         v[3] = video_float_bits((float)twinpad_w / (float)twinpad_h);
+   }
+#endif
    v[4]  = video_float_bits(settings->floats.video_vp_bias_x);
    v[5]  = video_float_bits(settings->floats.video_vp_bias_y);
    /* The custom viewport's own setting rows bound it to -9999..9999
@@ -12719,6 +12738,22 @@ static void video_driver_frame_inst(unsigned slot, const void *data, unsigned wi
                &convert_pitch, true);
          pitch = convert_pitch;
       }
+#ifdef HAVE_TWINPAD
+      /* El plugin ya leyó el cuadro completo (cache); al driver se le
+       * entrega solo la pantalla superior. Apilado: las primeras filas
+       * son la superior, basta con bajar el alto. Lado a lado: las
+       * primeras columnas son la superior, basta con bajar el ancho y
+       * conservar el pitch. */
+      if (  data != RETRO_HW_FRAME_BUFFER_VALID
+         && !video_driver_cached_frame_is_hw_render())
+      {
+         unsigned twinpad_w = 0;
+         unsigned twinpad_h = 0;
+         if (twinpad_host_top_rect(VIDEO_SCALE_W(dims), VIDEO_SCALE_H(dims),
+               &twinpad_w, &twinpad_h))
+            dims = VIDEO_SCALE_PACK(twinpad_w, twinpad_h);
+      }
+#endif
       if (frame_cb(
                video_st->data, data, dims,
                video_st->frame_count, (unsigned)pitch,

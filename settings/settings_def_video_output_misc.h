@@ -24,3 +24,10 @@ S_UINT(video_hw_decode, VIDEO_HW_DECODE,
       DEFAULT_VIDEO_HW_DECODE, SD_FLAG_NONE, SDESC_RANGE_MINMAX, CMD_EVENT_NONE, 0, VIDEO_HW_DECODE_LAST - 1, 1, 0, setting_action_ok_uint, setting_get_string_representation_uint_video_hw_decode,
       "Hardware Video Decode",
       "Decode video previews on the GPU where the video driver can (H.264 with Vulkan), leaving the CPU free; 'Off' decodes them on the CPU. Applies to previews opened from now on.")
+#ifdef HAVE_TWINPAD
+S_BOOL(twinpad_layout, TWINPAD_LAYOUT,
+      "twinpad_layout",
+      false, SD_FLAG_NONE, 0, CMD_EVENT_NONE,
+      "Twinpad Layout",
+      "Show only the top screen on the PC and send only the bottom screen to the phone. Other layouts duplicate the same view on both screens.")
+#endif

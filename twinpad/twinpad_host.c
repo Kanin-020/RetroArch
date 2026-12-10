@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "configuration.h"
+
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -16,6 +18,9 @@ typedef int (*twinpad_available_t)(void);
 typedef int (*twinpad_connected_t)(void);
 typedef int (*twinpad_enabled_t)(void);
 typedef void (*twinpad_set_enabled_t)(int);
+typedef void (*twinpad_set_layout_t)(int);
+typedef int (*twinpad_top_rect_t)(unsigned, unsigned, unsigned *, unsigned *,
+      unsigned *, unsigned *);
 typedef void (*twinpad_start_t)(const char *);
 typedef void (*twinpad_stop_t)(void);
 typedef int (*twinpad_frame_t)(const void *, unsigned, unsigned, size_t,
@@ -26,6 +31,7 @@ typedef int (*twinpad_screen_rect_t)(float *, float *, float *, float *);
 static int s_loaded;
 static int s_disabled;
 static int s_started;
+static int s_layout = -1;
 #ifdef _WIN32
 static HMODULE s_handle;
 #else
@@ -37,6 +43,8 @@ static twinpad_available_t s_available;
 static twinpad_connected_t s_connected;
 static twinpad_enabled_t s_enabled;
 static twinpad_set_enabled_t s_set_enabled;
+static twinpad_set_layout_t s_set_layout;
+static twinpad_top_rect_t s_top_rect;
 static twinpad_start_t s_start;
 static twinpad_stop_t s_stop;
 static twinpad_frame_t s_frame;
@@ -50,6 +58,8 @@ static void twinpad_host_clear_symbols(void)
    s_connected    = NULL;
    s_enabled      = NULL;
    s_set_enabled  = NULL;
+   s_set_layout   = NULL;
+   s_top_rect     = NULL;
    s_start        = NULL;
    s_stop         = NULL;
    s_frame        = NULL;
@@ -112,6 +122,8 @@ void twinpad_host_init(void)
    s_connected   = (twinpad_connected_t)GetProcAddress(s_handle, "twinpad_connected");
    s_enabled     = (twinpad_enabled_t)GetProcAddress(s_handle, "twinpad_enabled");
    s_set_enabled = (twinpad_set_enabled_t)GetProcAddress(s_handle, "twinpad_set_enabled");
+   s_set_layout  = (twinpad_set_layout_t)GetProcAddress(s_handle, "twinpad_set_layout");
+   s_top_rect    = (twinpad_top_rect_t)GetProcAddress(s_handle, "twinpad_top_rect");
    s_start       = (twinpad_start_t)GetProcAddress(s_handle, "twinpad_start");
    s_stop        = (twinpad_stop_t)GetProcAddress(s_handle, "twinpad_stop");
    s_frame       = (twinpad_frame_t)GetProcAddress(s_handle, "twinpad_frame");
@@ -123,6 +135,8 @@ void twinpad_host_init(void)
    s_connected   = (twinpad_connected_t)dlsym(s_handle, "twinpad_connected");
    s_enabled     = (twinpad_enabled_t)dlsym(s_handle, "twinpad_enabled");
    s_set_enabled = (twinpad_set_enabled_t)dlsym(s_handle, "twinpad_set_enabled");
+   s_set_layout  = (twinpad_set_layout_t)dlsym(s_handle, "twinpad_set_layout");
+   s_top_rect    = (twinpad_top_rect_t)dlsym(s_handle, "twinpad_top_rect");
    s_start       = (twinpad_start_t)dlsym(s_handle, "twinpad_start");
    s_stop        = (twinpad_stop_t)dlsym(s_handle, "twinpad_stop");
    s_frame       = (twinpad_frame_t)dlsym(s_handle, "twinpad_frame");
@@ -131,8 +145,8 @@ void twinpad_host_init(void)
 #endif
 
    if (   !s_api_version || !s_available || !s_connected || !s_enabled
-       || !s_set_enabled || !s_start || !s_stop || !s_frame
-       || !s_snapshot || !s_screen_rect
+       || !s_set_enabled || !s_set_layout || !s_start || !s_stop
+       || !s_frame || !s_snapshot || !s_screen_rect || !s_top_rect
        || s_api_version() != TWINPAD_API_VERSION || !s_available())
    {
       RARCH_WARN("[Twinpad] plugin ABI mismatch; second screen and phone input disabled.\n");
@@ -142,6 +156,8 @@ void twinpad_host_init(void)
    }
 
    s_loaded = 1;
+   s_layout = -1;
+   twinpad_host_layout_sync();
    RARCH_LOG("[Twinpad] plugin loaded; second screen and phone input enabled.\n");
 }
 
@@ -151,6 +167,48 @@ void twinpad_host_shutdown(void)
       s_stop();
    s_started = 0;
    twinpad_host_unload();
+}
+
+void twinpad_host_layout_sync(void)
+{
+   settings_t *settings;
+   int enabled;
+
+   if (!s_loaded || !s_set_layout)
+      return;
+   settings = config_get_ptr();
+   enabled  = (settings && settings->bools.twinpad_layout) ? 1 : 0;
+   if (enabled == s_layout)
+      return;
+   s_set_layout(enabled);
+   s_layout = enabled;
+}
+
+int twinpad_host_top_rect(unsigned width, unsigned height,
+      unsigned *out_width, unsigned *out_height)
+{
+   unsigned x = 0;
+   unsigned y = 0;
+   unsigned w = 0;
+   unsigned h = 0;
+   settings_t *settings;
+
+   if (!out_width || !out_height || width == 0 || height == 0)
+      return 0;
+   *out_width  = width;
+   *out_height = height;
+   if (!s_loaded || !s_set_layout || !s_top_rect)
+      return 0;
+   settings = config_get_ptr();
+   if (!settings || !settings->bools.twinpad_layout)
+      return 0;
+   twinpad_host_layout_sync();
+   if (!s_top_rect(width, height, &x, &y, &w, &h) || x != 0 || y != 0
+         || w == 0 || h == 0)
+      return 0;
+   *out_width  = w;
+   *out_height = h;
+   return 1;
 }
 
 int twinpad_host_connected(void)
@@ -175,6 +233,7 @@ void twinpad_host_frame(const void *data, unsigned width, unsigned height,
       s_start(NULL);
       s_started = 1;
    }
+   twinpad_host_layout_sync();
    s_frame(data, width, height, pitch, pix_fmt);
 }
 

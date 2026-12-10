@@ -4,11 +4,14 @@
 #include <cstdint>
 #include <vector>
 
-// La Segunda pantalla dentro del cuadro del core. DS y 3DS dibujan las dos
-// pantallas en un solo framebuffer, así que la Segunda pantalla es un recorte:
-// abajo cuando el layout es apilado (el táctil del DS/3DS es la inferior) y a la
-// derecha cuando es lado a lado. El emulador no expone la pantalla por separado
-// y no hay API de segunda pantalla en libretro, así que la geometría es una
+// La Segunda pantalla dentro del cuadro del core. Por defecto el teléfono
+// duplica lo que ve el PC: se publica el cuadro completo, sin tocar el layout
+// del core. El layout Twinpad (ajuste `twinpad_layout` de RetroArch) es el
+// único que reparte las pantallas: la superior se queda en el PC y la inferior
+// va al teléfono. DS y 3DS dibujan las dos pantallas en un solo framebuffer,
+// así que allí la Segunda pantalla es un recorte: abajo cuando el layout es
+// apilado (el táctil del DS/3DS es la inferior) y a la derecha cuando es lado a
+// lado. No hay API de segunda pantalla en libretro; la geometría es una
 // convención, sobreescribible con TWINPAD_SCREEN=top|bottom|left|right|full.
 namespace twinpad {
 
@@ -19,8 +22,16 @@ struct ScreenRect {
     float h = 1.0f;
 };
 
-// `core_name` puede ser NULL; hoy solo se usa para diagnósticos.
-ScreenRect secondScreenRect(unsigned width, unsigned height, const char* core_name);
+// true si TWINPAD_LAYOUT=twinpad (override de desarrollo); el ajuste de
+// RetroArch llega por twinpad_set_layout(). Cualquier otro valor duplica.
+bool twinpadLayoutEnabled();
+
+ScreenRect secondScreenRect(unsigned width, unsigned height, bool twinpad_layout);
+
+// La pantalla superior dentro del cuadro del core, 0..1. Con el layout
+// Twinpad es la mitad de arriba en un cuadro apilado, la izquierda en uno
+// lado a lado y el cuadro entero en una pantalla única (o sin layout).
+ScreenRect topScreenRect(unsigned width, unsigned height, bool twinpad_layout);
 
 // Recorta el rect y convierte el formato del core a RGBA8 empaquetado, de
 // arriba abajo. `out` queda con crop_w*crop_h*4 bytes, ya redondeados en píxeles

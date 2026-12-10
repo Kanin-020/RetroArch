@@ -16,6 +16,14 @@ void twinpad_host_shutdown(void);
 /* Arranca el cliente si hace falta y dice si hay teléfono. */
 int twinpad_host_connected(void);
 
+/* Sincroniza el ajuste `twinpad_layout` con el plugin. */
+void twinpad_host_layout_sync(void);
+
+/* Recorte que ve el PC con el layout Twinpad. Devuelve 1 y escribe las
+ * dimensiones visibles; 0 si el PC muestra el cuadro entero. */
+int twinpad_host_top_rect(unsigned width, unsigned height,
+      unsigned *out_width, unsigned *out_height);
+
 /* Ofrece el cuadro del core; el plugin recorta la Segunda pantalla. */
 void twinpad_host_frame(const void *data, unsigned width, unsigned height,
       size_t pitch, unsigned pix_fmt);

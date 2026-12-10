@@ -8,7 +8,7 @@
  * symbols below up by name, so the plugin can be built (and shipped) on its
  * own timeline. Keep this header C89-clean. */
 
-#define TWINPAD_API_VERSION 1
+#define TWINPAD_API_VERSION 2
 
 /* libretro pixel formats, mirrored so the plugin does not include libretro.h. */
 enum {
@@ -72,6 +72,10 @@ TWINPAD_API int twinpad_connected(void);
 TWINPAD_API int twinpad_enabled(void);
 TWINPAD_API void twinpad_set_enabled(int enabled);
 
+/* Layout Twinpad: 1 reparte superior (PC) / inferior (teléfono), 0 duplica.
+ * RetroArch lo fija desde su ajuste `twinpad_layout`. */
+TWINPAD_API void twinpad_set_layout(int enabled);
+
 /* Start/stop the network thread. `core_name` selects the screen profile and
  * may be NULL. */
 TWINPAD_API void twinpad_start(const char *core_name);
@@ -90,6 +94,12 @@ TWINPAD_API int twinpad_snapshot(twinpad_state *out);
 
 /* Geometry of the published screen inside the core frame, 0..1. */
 TWINPAD_API int twinpad_screen_rect(float *x, float *y, float *w, float *h);
+
+/* La parte del cuadro que se queda el PC con el layout Twinpad, en píxeles.
+ * Devuelve 1 si hay que recortar (x/y son 0 en los layouts soportados) y 0
+ * si el PC muestra el cuadro entero. */
+TWINPAD_API int twinpad_top_rect(unsigned width, unsigned height,
+    unsigned *x, unsigned *y, unsigned *w, unsigned *h);
 
 #ifdef __cplusplus
 }

@@ -18,6 +18,7 @@ namespace {
 
 twinpad::Client sClient;
 std::atomic<bool> sEnabled{true};
+std::atomic<bool> sLayout{false};
 std::atomic<bool> sStarted{false};
 std::mutex sLifecycleMutex;
 std::atomic<unsigned> sFrameWidth{0};
@@ -27,6 +28,10 @@ std::atomic<unsigned> sFrameHeight{0};
 // hilo de input. El cliente ya entrega ambos con su propio candado corto (nunca
 // durante I/O), así que aquí no hace falta otro.
 std::vector<uint8_t> sRgba;
+
+bool layoutEnabled() {
+    return sLayout.load(std::memory_order_acquire) || twinpad::twinpadLayoutEnabled();
+}
 
 }  // namespace
 
@@ -52,6 +57,10 @@ void twinpad_set_enabled(int enabled) {
     sEnabled.store(enabled != 0, std::memory_order_release);
     if (!enabled)
         twinpad_stop();
+}
+
+void twinpad_set_layout(int enabled) {
+    sLayout.store(enabled != 0, std::memory_order_release);
 }
 
 void twinpad_start(const char* /*core_name*/) {
@@ -87,7 +96,8 @@ int twinpad_frame(const void* pixels, unsigned width, unsigned height, size_t pi
     sFrameWidth.store(width, std::memory_order_relaxed);
     sFrameHeight.store(height, std::memory_order_relaxed);
 
-    const twinpad::ScreenRect rect = twinpad::secondScreenRect(width, height, nullptr);
+    const twinpad::ScreenRect rect =
+        twinpad::secondScreenRect(width, height, layoutEnabled());
     unsigned crop_w = 0;
     unsigned crop_h = 0;
     if (!twinpad::cropToRgba(static_cast<const uint8_t*>(pixels), width, height, pitch, pix_fmt,
@@ -115,6 +125,21 @@ int twinpad_snapshot(twinpad_state* out) {
     return 1;
 }
 
+int twinpad_top_rect(unsigned width, unsigned height, unsigned* x, unsigned* y, unsigned* w,
+    unsigned* h) {
+    if (x == nullptr || y == nullptr || w == nullptr || h == nullptr || width == 0 ||
+        height == 0 || !layoutEnabled())
+        return 0;
+    const twinpad::ScreenRect rect = twinpad::topScreenRect(width, height, true);
+    if (rect.w >= 1.0f && rect.h >= 1.0f)
+        return 0;
+    *x = static_cast<unsigned>(rect.x * static_cast<float>(width) + 0.5f);
+    *y = static_cast<unsigned>(rect.y * static_cast<float>(height) + 0.5f);
+    *w = static_cast<unsigned>(rect.w * static_cast<float>(width) + 0.5f);
+    *h = static_cast<unsigned>(rect.h * static_cast<float>(height) + 0.5f);
+    return (*w != 0 && *h != 0) ? 1 : 0;
+}
+
 int twinpad_screen_rect(float* x, float* y, float* w, float* h) {
     if (x == nullptr || y == nullptr || w == nullptr || h == nullptr)
         return 0;
@@ -122,7 +147,8 @@ int twinpad_screen_rect(float* x, float* y, float* w, float* h) {
     const unsigned height = sFrameHeight.load(std::memory_order_relaxed);
     if (width == 0 || height == 0)
         return 0;
-    const twinpad::ScreenRect rect = twinpad::secondScreenRect(width, height, nullptr);
+    const twinpad::ScreenRect rect =
+        twinpad::secondScreenRect(width, height, layoutEnabled());
     *x = rect.x;
     *y = rect.y;
     *w = rect.w;

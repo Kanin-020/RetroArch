@@ -169,18 +169,45 @@ void TestInputSequence() {
 }
 
 void TestScreenRect() {
-    // DS apilado (256x384): la táctil es la de abajo, la mitad exacta.
-    const auto stacked = secondScreenRect(256, 384, "melonds");
+    // Sin el layout Twinpad el teléfono duplica el cuadro completo del PC,
+    // sea cual sea el layout del core.
+    const auto mirror_stacked = secondScreenRect(256, 384, false);
+    Check(mirror_stacked.x == 0.0f && mirror_stacked.y == 0.0f &&
+          mirror_stacked.w == 1.0f && mirror_stacked.h == 1.0f,
+        "screen: layout por defecto duplica el cuadro apilado");
+    const auto mirror_side = secondScreenRect(512, 192, false);
+    Check(mirror_side.x == 0.0f && mirror_side.y == 0.0f &&
+          mirror_side.w == 1.0f && mirror_side.h == 1.0f,
+        "screen: layout por defecto duplica el cuadro lado a lado");
+
+    // Layout Twinpad: DS apilado (256x384), la táctil es la de abajo.
+    const auto stacked = secondScreenRect(256, 384, true);
     Check(stacked.x == 0.0f && stacked.y == 0.5f && stacked.w == 1.0f && stacked.h == 0.5f,
-        "screen: apilado -> mitad inferior");
-    // Lado a lado: la táctil es la de la derecha.
-    const auto side = secondScreenRect(512, 192, "desmume");
+        "screen: Twinpad apilado -> mitad inferior");
+    // Layout Twinpad: lado a lado, la táctil es la de la derecha.
+    const auto side = secondScreenRect(512, 192, true);
     Check(side.x == 0.5f && side.y == 0.0f && side.w == 0.5f && side.h == 1.0f,
-        "screen: lado a lado -> mitad derecha");
-    // Una sola pantalla no se recorta.
-    const auto single = secondScreenRect(256, 192, "melonds");
+        "screen: Twinpad lado a lado -> mitad derecha");
+    // Una sola pantalla no se recorta ni con el layout Twinpad.
+    const auto single = secondScreenRect(256, 192, true);
     Check(single.x == 0.0f && single.w == 1.0f && single.h == 1.0f,
-        "screen: pantalla única sin recorte");
+        "screen: Twinpad pantalla única sin recorte");
+
+    // El PC se queda la pantalla superior del mismo reparto.
+    const auto top_stacked = topScreenRect(256, 384, true);
+    Check(top_stacked.x == 0.0f && top_stacked.y == 0.0f &&
+          top_stacked.w == 1.0f && top_stacked.h == 0.5f,
+        "screen: Twinpad apilado -> mitad superior para el PC");
+    const auto top_side = topScreenRect(512, 192, true);
+    Check(top_side.x == 0.0f && top_side.y == 0.0f &&
+          top_side.w == 0.5f && top_side.h == 1.0f,
+        "screen: Twinpad lado a lado -> mitad izquierda para el PC");
+    const auto top_single = topScreenRect(256, 192, true);
+    Check(top_single.x == 0.0f && top_single.w == 1.0f && top_single.h == 1.0f,
+        "screen: Twinpad pantalla única -> cuadro entero para el PC");
+    const auto top_off = topScreenRect(256, 384, false);
+    Check(top_off.x == 0.0f && top_off.w == 1.0f && top_off.h == 1.0f,
+        "screen: sin layout el PC ve el cuadro entero");
 }
 
 void TestCropXrgb() {

@@ -2,11 +2,25 @@
 
 #include "api.h"
 
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 
 namespace twinpad {
 namespace {
+
+bool equalsIgnoreCase(const char* value, const char* expected) {
+    if (value == nullptr || expected == nullptr)
+        return false;
+    while (*value != '\0' && *expected != '\0') {
+        if (std::tolower(static_cast<unsigned char>(*value)) !=
+            std::tolower(static_cast<unsigned char>(*expected)))
+            return false;
+        ++value;
+        ++expected;
+    }
+    return *value == '\0' && *expected == '\0';
+}
 
 bool rectFromEnv(ScreenRect& out) {
     const char* value = std::getenv("TWINPAD_SCREEN");
@@ -46,11 +60,37 @@ inline uint8_t scale6(unsigned value) {
 
 }  // namespace
 
-ScreenRect secondScreenRect(unsigned width, unsigned height, const char* /*core_name*/) {
+bool twinpadLayoutEnabled() {
+    return equalsIgnoreCase(std::getenv("TWINPAD_LAYOUT"), "twinpad");
+}
+
+ScreenRect topScreenRect(unsigned width, unsigned height, bool twinpad_layout) {
+    ScreenRect rect;
+    if (width == 0 || height == 0)
+        return rect;
+    // Sin el layout Twinpad el PC ve lo mismo que el teléfono: el cuadro entero.
+    if (!twinpad_layout)
+        return rect;
+    // Apilado (DS 256x384, 3DS 400x480): la superior es la de arriba.
+    if (static_cast<unsigned long long>(height) * 100u >=
+        static_cast<unsigned long long>(width) * 115u)
+        return ScreenRect{0.0f, 0.0f, 1.0f, 0.5f};
+    // Lado a lado (DS 512x192, 3DS 720x240): la superior es la de la izquierda.
+    if (static_cast<unsigned long long>(width) * 100u >=
+        static_cast<unsigned long long>(height) * 200u)
+        return ScreenRect{0.0f, 0.0f, 0.5f, 1.0f};
+    // Una sola pantalla: no hay nada que recortar.
+    return rect;
+}
+
+ScreenRect secondScreenRect(unsigned width, unsigned height, bool twinpad_layout) {
     ScreenRect rect;
     if (rectFromEnv(rect))
         return rect;
     if (width == 0 || height == 0)
+        return rect;
+    // Sin el layout Twinpad no se recorta: el teléfono ve lo mismo que el PC.
+    if (!twinpad_layout)
         return rect;
     // Apilado (DS 256x384, 3DS 400x480): la táctil es la de abajo.
     if (static_cast<unsigned long long>(height) * 100u >=
