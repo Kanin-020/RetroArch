@@ -13,8 +13,9 @@ layouts del core se duplican en PC y teléfono.
 
 ## Por qué es una biblioteca aparte
 
-RetroArch es C89 y su build cubre muchas plataformas; este adaptador es C++17,
-habla H.264 y mantiene un hilo de red. Para no arrastrar nada de eso al core:
+RetroArch es C89 y su build cubre muchas plataformas; este adaptador es C++17
+y enlaza el SDK de integración, que mantiene el transporte, el H.264 y su hilo
+de red. Para no arrastrar nada de eso al core:
 
 - el plugin vive en este directorio y **se compila solo** (CMake propio);
 - RetroArch lo carga con `dlopen()` y usa únicamente los símbolos de
@@ -85,7 +86,7 @@ pulsa, así que el juego recibe silencio.
 
 ## Compilar
 
-Primero el plugin (C++17 + `openh264` por pkg-config):
+Primero el plugin (C++17; compila el SDK de integración desde `client-sdk`):
 
 ```bash
 cmake -S twinpad -B twinpad/build -DCMAKE_BUILD_TYPE=Release
@@ -124,7 +125,6 @@ Variables:
 | `TWINPAD=0` | desactiva el host sin quitar la biblioteca |
 | `TWINPAD_LAYOUT` | override de desarrollo: `twinpad` activa el layout sin tocar `Screen Layout` |
 | `TWINPAD_SCREEN` | recorte explícito de la Segunda pantalla (ver arriba) |
-| `TWINPAD_IPC_PORT` | puerto del Servidor, solo al compilar el plugin |
 
 El `game_id` anunciado es `retroarch` y el anuncio sale por el canal primario
 (`127.0.0.1:8421`), igual que Cemu, Dusklight y Eden Duo.
