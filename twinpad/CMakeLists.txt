@@ -6,17 +6,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Threads REQUIRED)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(OPENH264 REQUIRED IMPORTED_TARGET openh264)
+
+# Wire, transporte, encoder y cola de micrófono: SDK de integración del repo
+# Twinpad (CR-180, ADR-012). El plugin aporta solo los enganches de libretro.
+# Fuera del checkout de Twinpad se apunta con -DTWINPAD_CLIENT_SDK_DIR=...
+set(TWINPAD_CLIENT_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../client-sdk" CACHE PATH
+    "Ruta al SDK de integración de Twinpad (client-sdk)")
+if(NOT EXISTS "${TWINPAD_CLIENT_SDK_DIR}/include/twinpad_client.h")
+    message(FATAL_ERROR "No se encuentra el SDK de integración en ${TWINPAD_CLIENT_SDK_DIR}")
+endif()
+set(TWINPAD_CLIENT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory(${TWINPAD_CLIENT_SDK_DIR} ${CMAKE_BINARY_DIR}/twinpad-client-sdk EXCLUDE_FROM_ALL)
 
 set(TWINPAD_SOURCES
-    src/Core/TwinpadProtocol.cpp
-    src/Core/TwinpadMic.cpp
-    src/Core/TwinpadSocket.cpp
-    src/Video/TwinpadH264.cpp
     src/Channels/TwinpadPad.cpp
     src/Channels/TwinpadScreen.cpp
-    src/Client/TwinpadClient.cpp
     src/TwinpadModule.cpp
 )
 
@@ -25,26 +29,22 @@ set(TWINPAD_SOURCES
 add_library(twinpad SHARED ${TWINPAD_SOURCES})
 target_include_directories(twinpad PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(twinpad PRIVATE Threads::Threads PkgConfig::OPENH264)
+target_link_libraries(twinpad PRIVATE twinpad-client Threads::Threads)
 set_target_properties(twinpad PROPERTIES
     OUTPUT_NAME twinpad
     PREFIX "lib"
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
-if(WIN32)
-    target_link_libraries(twinpad PRIVATE ws2_32)
-endif()
 
 option(TWINPAD_BUILD_TESTS "Build the plugin's host test" ON)
 if(TWINPAD_BUILD_TESTS)
     enable_testing()
     add_executable(twinpad_core_test
         tests/twinpad_core_test.cpp
-        src/Core/TwinpadProtocol.cpp
-        src/Core/TwinpadMic.cpp
         src/Channels/TwinpadPad.cpp
         src/Channels/TwinpadScreen.cpp)
     target_include_directories(twinpad_core_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    target_link_libraries(twinpad_core_test PRIVATE twinpad-client)
     add_test(NAME twinpad_core_test COMMAND twinpad_core_test)
 endif()

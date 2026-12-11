@@ -2,7 +2,11 @@
 
 #include "Channels/TwinpadPad.h"
 #include "Channels/TwinpadScreen.h"
-#include "Client/TwinpadClient.h"
+
+// El wire, el transporte, el encoder y la cola del micrófono viven en el SDK de
+// integración (CR-180, ADR-012). Este plugin aporta solo los enganches de
+// libretro: el recorte del cuadro, el mapeo al RetroPad y el ciclo de vida.
+#include <twinpad_client.h>
 
 #include <atomic>
 #include <cstring>
@@ -16,7 +20,7 @@
 
 namespace {
 
-twinpad::Client sClient;
+twinpad_client* sClient = nullptr;
 std::atomic<bool> sEnabled{true};
 std::atomic<bool> sLayout{false};
 std::atomic<bool> sStarted{false};
@@ -46,7 +50,7 @@ int twinpad_available(void) {
 }
 
 int twinpad_connected(void) {
-    return sStarted.load(std::memory_order_acquire) && sClient.connected() ? 1 : 0;
+    return sStarted.load(std::memory_order_acquire) && twinpad_client_connected(sClient) != 0 ? 1 : 0;
 }
 
 int twinpad_enabled(void) {
@@ -69,7 +73,17 @@ void twinpad_start(const char* /*core_name*/) {
     std::lock_guard<std::mutex> lock{sLifecycleMutex};
     if (sStarted.load(std::memory_order_acquire))
         return;
-    sClient.start();
+    if (sClient == nullptr) {
+        twinpad_client_config config{};
+        config.game_id = "retroarch";
+        config.game_name = "RetroArch";
+        config.capabilities = "\"second_screen\",\"input_consumption\"";
+        config.input_consumption = 1;
+        sClient = twinpad_client_create(&config);
+    }
+    if (sClient == nullptr)
+        return;
+    twinpad_client_start(sClient);
     sStarted.store(true, std::memory_order_release);
 }
 
@@ -77,7 +91,8 @@ void twinpad_stop(void) {
     std::lock_guard<std::mutex> lock{sLifecycleMutex};
     if (!sStarted.load(std::memory_order_acquire))
         return;
-    sClient.stop();
+    twinpad_client_destroy(sClient);
+    sClient = nullptr;
     sStarted.store(false, std::memory_order_release);
 }
 
@@ -104,7 +119,7 @@ int twinpad_frame(const void* pixels, unsigned width, unsigned height, size_t pi
             rect, sRgba, crop_w, crop_h))
         return 0;
 
-    return sClient.publishFrame(std::move(sRgba), crop_w, crop_h) ? 1 : 0;
+    return twinpad_client_publish_frame(sClient, sRgba.data(), crop_w, crop_h);
 }
 
 int twinpad_snapshot(twinpad_state* out) {
@@ -113,21 +128,21 @@ int twinpad_snapshot(twinpad_state* out) {
 
 int twinpad_snapshot_player(unsigned player, twinpad_state* out) {
     if (out == nullptr || !twinpad_connected() || player < 1 ||
-        player > twinpad::kMaxTwinpadPlayers)
+        player > TWINPAD_CLIENT_MAX_PLAYERS)
         return 0;
 
-    twinpad::InputReport report;
-    if (!sClient.takeInput(static_cast<uint8_t>(player), report)) {
+    twinpad_input report{};
+    if (!twinpad_client_take_input(sClient, player, &report)) {
         std::memset(out, 0, sizeof(*out));
         return 1;
     }
 
     twinpad::mapInput(report, *out);
     // CR-174: el táctil compartido es el del jugador 1; los demás no lo llevan.
-    const bool touch = player == 1 && report.touchPressed;
+    const bool touch = player == 1 && report.touch_pressed != 0;
     out->has_touch = touch ? 1 : 0;
-    out->touch_x = player == 1 ? report.touchX : 0;
-    out->touch_y = player == 1 ? report.touchY : 0;
+    out->touch_x = player == 1 ? static_cast<int>(report.touch_x) : 0;
+    out->touch_y = player == 1 ? static_cast<int>(report.touch_y) : 0;
     out->touch_pressed = touch ? 1 : 0;
     return 1;
 }
@@ -140,24 +155,24 @@ int twinpad_mic_open(unsigned rate) {
         twinpad_start(nullptr);
     // Una apertura nueva no arrastra PCM de una demanda anterior. El core
     // activa el micrófono con `twinpad_mic_set_state(1)` cuando lo necesita.
-    sClient.setMicDemand(false);
+    twinpad_client_set_mic_demand(sClient, 0);
     return 1;
 }
 
 void twinpad_mic_close(void) {
-    sClient.setMicDemand(false);
+    twinpad_client_set_mic_demand(sClient, 0);
 }
 
 void twinpad_mic_set_state(int on) {
     if (!sEnabled.load(std::memory_order_acquire))
         return;
-    sClient.setMicDemand(on != 0);
+    twinpad_client_set_mic_demand(sClient, on != 0 ? 1 : 0);
 }
 
 int twinpad_mic_read(int16_t* samples, unsigned count, unsigned rate) {
     if (samples == nullptr || count == 0)
         return 0;
-    return static_cast<int>(sClient.readMic(samples, count, rate));
+    return static_cast<int>(twinpad_client_read_mic(sClient, samples, count, rate));
 }
 
 int twinpad_top_rect(unsigned width, unsigned height, unsigned* x, unsigned* y, unsigned* w,
