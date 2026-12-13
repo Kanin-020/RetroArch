@@ -6,39 +6,46 @@ name: CI macOS task queue samples
 # runner, and those with a GCD=1 build again on GCD: plain, under
 # ASan+UBSan and under TSan.
 
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'libretro-common/queues/task_queue.c'
-      - 'libretro-common/include/queues/**'
-      - 'libretro-common/rthreads/**'
-      - 'libretro-common/include/rthreads/**'
-      - 'libretro-common/include/retro_atomic.h'
-      - 'libretro-common/include/retro_timers.h'
-      - 'libretro-common/include/features/features_cpu.h'
-      - 'libretro-common/include/time/rtime.h'
-      - 'libretro-common/features/**'
-      - 'libretro-common/time/rtime.c'
-      - 'libretro-common/samples/queues/task_queue_*/**'
-      - 'libretro-common/samples/sample_objdir.mk'
-      - '.github/workflows/MacOS-task-queue-samples.yml'
-  pull_request:
-    paths:
-      - 'libretro-common/queues/task_queue.c'
-      - 'libretro-common/include/queues/**'
-      - 'libretro-common/rthreads/**'
-      - 'libretro-common/include/rthreads/**'
-      - 'libretro-common/include/retro_atomic.h'
-      - 'libretro-common/include/retro_timers.h'
-      - 'libretro-common/include/features/features_cpu.h'
-      - 'libretro-common/include/time/rtime.h'
-      - 'libretro-common/features/**'
-      - 'libretro-common/time/rtime.c'
-      - 'libretro-common/samples/queues/task_queue_*/**'
-      - 'libretro-common/samples/sample_objdir.mk'
-      - '.github/workflows/MacOS-task-queue-samples.yml'
   workflow_dispatch:
+
+# on:
+#   push:
+#     branches: [master]
+#     paths:
+#       - 'libretro-common/queues/task_queue.c'
+#       - 'libretro-common/include/queues/**'
+#       - 'libretro-common/rthreads/**'
+#       - 'libretro-common/include/rthreads/**'
+#       - 'libretro-common/include/retro_atomic.h'
+#       - 'libretro-common/include/retro_timers.h'
+#       - 'libretro-common/include/features/features_cpu.h'
+#       - 'libretro-common/include/time/rtime.h'
+#       - 'libretro-common/features/**'
+#       - 'libretro-common/time/rtime.c'
+#       - 'libretro-common/samples/queues/task_queue_*/**'
+#       - 'libretro-common/samples/sample_objdir.mk'
+#       - '.github/workflows/MacOS-task-queue-samples.yml'
+#   pull_request:
+#     paths:
+#       - 'libretro-common/queues/task_queue.c'
+#       - 'libretro-common/include/queues/**'
+#       - 'libretro-common/rthreads/**'
+#       - 'libretro-common/include/rthreads/**'
+#       - 'libretro-common/include/retro_atomic.h'
+#       - 'libretro-common/include/retro_timers.h'
+#       - 'libretro-common/include/features/features_cpu.h'
+#       - 'libretro-common/include/time/rtime.h'
+#       - 'libretro-common/features/**'
+#       - 'libretro-common/time/rtime.c'
+#       - 'libretro-common/samples/queues/task_queue_*/**'
+#       - 'libretro-common/samples/sample_objdir.mk'
+#       - '.github/workflows/MacOS-task-queue-samples.yml'
+#   workflow_dispatch:
+#
 
 permissions:
   contents: read

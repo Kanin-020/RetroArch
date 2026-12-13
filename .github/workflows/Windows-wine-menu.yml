@@ -13,50 +13,57 @@ name: CI Windows menus under Wine
 # driver growing its textures - checked against D3D11's copy
 # (samples/gfx/menu_wine/swfb.py).
 
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    paths:
-      - 'gfx/drivers/d3d*.c'
-      - 'gfx/drivers/gl2.c'
-      - 'gfx/drivers/gl3.c'
-      - 'gfx/drivers/d3d_sm*_shaders/**'
-      - 'gfx/common/d3d*'
-      - 'gfx/common/gl*'
-      - 'gfx/gfx_display.*'
-      - 'gfx/font_driver.*'
-      - 'gfx/font_layout.h'
-      - 'gfx/drivers_font/**'
-      - 'gfx/drivers_font_renderer/**'
-      - 'menu/drivers/**'
-      - 'menu/menu_driver.*'
-      - 'samples/gfx/menu_wine/**'
-      - 'samples/gfx/d3d12_menu_mapping/**'
-      - 'samples/gfx/threaded_video/harness_core.c'
-      - 'samples/gfx/d3d9_ex/**'
-      - '.github/workflows/scripts/wine-server.sh'
-      - '.github/workflows/Windows-wine-menu.yml'
-  pull_request:
-    paths:
-      - 'gfx/drivers/d3d*.c'
-      - 'gfx/drivers/gl2.c'
-      - 'gfx/drivers/gl3.c'
-      - 'gfx/drivers/d3d_sm*_shaders/**'
-      - 'gfx/common/d3d*'
-      - 'gfx/common/gl*'
-      - 'gfx/gfx_display.*'
-      - 'gfx/font_driver.*'
-      - 'gfx/font_layout.h'
-      - 'gfx/drivers_font/**'
-      - 'gfx/drivers_font_renderer/**'
-      - 'menu/drivers/**'
-      - 'menu/menu_driver.*'
-      - 'samples/gfx/menu_wine/**'
-      - 'samples/gfx/d3d12_menu_mapping/**'
-      - 'samples/gfx/threaded_video/harness_core.c'
-      - 'samples/gfx/d3d9_ex/**'
-      - '.github/workflows/scripts/wine-server.sh'
-      - '.github/workflows/Windows-wine-menu.yml'
   workflow_dispatch:
+
+# on:
+#   push:
+#     paths:
+#       - 'gfx/drivers/d3d*.c'
+#       - 'gfx/drivers/gl2.c'
+#       - 'gfx/drivers/gl3.c'
+#       - 'gfx/drivers/d3d_sm*_shaders/**'
+#       - 'gfx/common/d3d*'
+#       - 'gfx/common/gl*'
+#       - 'gfx/gfx_display.*'
+#       - 'gfx/font_driver.*'
+#       - 'gfx/font_layout.h'
+#       - 'gfx/drivers_font/**'
+#       - 'gfx/drivers_font_renderer/**'
+#       - 'menu/drivers/**'
+#       - 'menu/menu_driver.*'
+#       - 'samples/gfx/menu_wine/**'
+#       - 'samples/gfx/d3d12_menu_mapping/**'
+#       - 'samples/gfx/threaded_video/harness_core.c'
+#       - 'samples/gfx/d3d9_ex/**'
+#       - '.github/workflows/scripts/wine-server.sh'
+#       - '.github/workflows/Windows-wine-menu.yml'
+#   pull_request:
+#     paths:
+#       - 'gfx/drivers/d3d*.c'
+#       - 'gfx/drivers/gl2.c'
+#       - 'gfx/drivers/gl3.c'
+#       - 'gfx/drivers/d3d_sm*_shaders/**'
+#       - 'gfx/common/d3d*'
+#       - 'gfx/common/gl*'
+#       - 'gfx/gfx_display.*'
+#       - 'gfx/font_driver.*'
+#       - 'gfx/font_layout.h'
+#       - 'gfx/drivers_font/**'
+#       - 'gfx/drivers_font_renderer/**'
+#       - 'menu/drivers/**'
+#       - 'menu/menu_driver.*'
+#       - 'samples/gfx/menu_wine/**'
+#       - 'samples/gfx/d3d12_menu_mapping/**'
+#       - 'samples/gfx/threaded_video/harness_core.c'
+#       - 'samples/gfx/d3d9_ex/**'
+#       - '.github/workflows/scripts/wine-server.sh'
+#       - '.github/workflows/Windows-wine-menu.yml'
+#   workflow_dispatch:
+#
 
 permissions:
   contents: read

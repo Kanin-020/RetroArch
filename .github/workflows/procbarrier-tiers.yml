@@ -14,25 +14,32 @@ name: CI procbarrier tiers
 #   macOS arm64      signal
 #   macOS x86_64     page-flip, signal
 
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'libretro-common/rthreads/**'
-      - 'libretro-common/include/rthreads/**'
-      - 'libretro-common/include/retro_atomic.h'
-      - 'libretro-common/samples/rthreads/retro_procbarrier_test/**'
-      - 'libretro-common/samples/rthreads/retro_asym_eventcount_test/**'
-      - '.github/workflows/procbarrier-tiers.yml'
-  pull_request:
-    paths:
-      - 'libretro-common/rthreads/**'
-      - 'libretro-common/include/rthreads/**'
-      - 'libretro-common/include/retro_atomic.h'
-      - 'libretro-common/samples/rthreads/retro_procbarrier_test/**'
-      - 'libretro-common/samples/rthreads/retro_asym_eventcount_test/**'
-      - '.github/workflows/procbarrier-tiers.yml'
   workflow_dispatch:
+
+# on:
+#   push:
+#     branches: [master]
+#     paths:
+#       - 'libretro-common/rthreads/**'
+#       - 'libretro-common/include/rthreads/**'
+#       - 'libretro-common/include/retro_atomic.h'
+#       - 'libretro-common/samples/rthreads/retro_procbarrier_test/**'
+#       - 'libretro-common/samples/rthreads/retro_asym_eventcount_test/**'
+#       - '.github/workflows/procbarrier-tiers.yml'
+#   pull_request:
+#     paths:
+#       - 'libretro-common/rthreads/**'
+#       - 'libretro-common/include/rthreads/**'
+#       - 'libretro-common/include/retro_atomic.h'
+#       - 'libretro-common/samples/rthreads/retro_procbarrier_test/**'
+#       - 'libretro-common/samples/rthreads/retro_asym_eventcount_test/**'
+#       - '.github/workflows/procbarrier-tiers.yml'
+#   workflow_dispatch:
+#
 
 permissions:
   contents: read

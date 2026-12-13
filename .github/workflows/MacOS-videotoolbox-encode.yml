@@ -1,98 +1,105 @@
 name: CI VideoToolbox hardware encode
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    branches: [master]
-    paths:
-      - '.github/workflows/MacOS-videotoolbox-encode.yml'
-      - 'gfx/common/videotoolbox_encode*.h'
-      - 'libretro-common/formats/h265/rh265_sps_crop.c'
-      - 'libretro-common/include/formats/rh265_sps_crop.h'
-      - 'record/drivers/record_metal.*'
-      - 'record/drivers/record_avfoundation*'
-      - 'record/record_driver.*'
-      - 'gfx/drivers/metal.m'
-      - 'Makefile.common'
-      - 'griffin/griffin*'
-      - 'record/record_gpu_capture_metal.*'
-      - 'record/record_gpu_session_metal.*'
-      - 'record/record_gpu_dispatch_metal.*'
-      - 'record/record_gpu_worker_vt*'
-      - 'record/record_vt_packet.*'
-      - 'record/record_stream_vt.*'
-      - 'record/record_stream_output_vt.*'
-      - 'record/record_stream_session_vt_native.h'
-      - 'samples/record/rtmp_stream/**'
-      - 'libretro-common/net/net_rtmp*'
-      - 'libretro-common/include/net/net_rtmp*'
-      - 'libretro-common/formats/flv/**'
-      - 'libretro-common/include/formats/rflv_mux.h'
-      - 'libretro-common/include/formats/rav1_sequence.h'
-      - 'libretro-common/include/formats/video_color.h'
-      - 'record/record_audio_queue.*'
-      - 'record/record_at_audio.*'
-      - 'record/record_at_resample.*'
-      - 'samples/record/audiotoolbox_audio/**'
-      - 'record/record_avfoundation_worker*'
-      - 'record/record_avfoundation_session*'
-      - 'record/record_mux_avfoundation.*'
-      - 'record/shaders/capture_metal.*'
-      - 'record/shaders/generate_metal.py'
-      - 'samples/record/videotoolbox_encode/**'
-      - 'samples/record/metal_frontend/**'
-      - 'libretro-common/include/retro_atomic.h'
-  pull_request:
-    paths:
-      - '.github/workflows/MacOS-videotoolbox-encode.yml'
-      - 'gfx/common/videotoolbox_encode*.h'
-      - 'libretro-common/formats/h265/rh265_sps_crop.c'
-      - 'libretro-common/include/formats/rh265_sps_crop.h'
-      - 'record/drivers/record_metal.*'
-      - 'record/drivers/record_avfoundation*'
-      - 'record/record_driver.*'
-      - 'gfx/drivers/metal.m'
-      - 'Makefile.common'
-      - 'griffin/griffin*'
-      - 'record/record_gpu_capture_metal.*'
-      - 'record/record_gpu_session_metal.*'
-      - 'record/record_gpu_dispatch_metal.*'
-      - 'record/record_gpu_worker_vt*'
-      - 'record/record_vt_packet.*'
-      - 'record/record_stream_vt.*'
-      - 'record/record_stream_output_vt.*'
-      - 'record/record_stream_session_vt_native.h'
-      - 'samples/record/rtmp_stream/**'
-      - 'libretro-common/net/net_rtmp*'
-      - 'libretro-common/include/net/net_rtmp*'
-      - 'libretro-common/formats/flv/**'
-      - 'libretro-common/include/formats/rflv_mux.h'
-      - 'libretro-common/include/formats/rav1_sequence.h'
-      - 'libretro-common/include/formats/video_color.h'
-      - 'record/record_audio_queue.*'
-      - 'record/record_at_audio.*'
-      - 'record/record_at_resample.*'
-      - 'samples/record/audiotoolbox_audio/**'
-      - 'record/record_avfoundation_worker*'
-      - 'record/record_avfoundation_session*'
-      - 'record/record_mux_avfoundation.*'
-      - 'record/shaders/capture_metal.*'
-      - 'record/shaders/generate_metal.py'
-      - 'samples/record/videotoolbox_encode/**'
-      - 'samples/record/metal_frontend/**'
-      - 'libretro-common/include/retro_atomic.h'
   workflow_dispatch:
-    inputs:
-      ios_sdk_only:
-        description: 'Audit production VideoToolbox declarations against real iOS SDKs'
-        type: boolean
-        default: false
-      native_aac_only:
-        description: 'Run native AudioToolbox AAC acceptance without GPU/frontend jobs'
-        type: boolean
-        default: false
-      frontend_stream_only:
-        description: 'Run frontend streaming acceptance and both native frontend links'
-        type: boolean
-        default: false
+
+# on:
+#   push:
+#     branches: [master]
+#     paths:
+#       - '.github/workflows/MacOS-videotoolbox-encode.yml'
+#       - 'gfx/common/videotoolbox_encode*.h'
+#       - 'libretro-common/formats/h265/rh265_sps_crop.c'
+#       - 'libretro-common/include/formats/rh265_sps_crop.h'
+#       - 'record/drivers/record_metal.*'
+#       - 'record/drivers/record_avfoundation*'
+#       - 'record/record_driver.*'
+#       - 'gfx/drivers/metal.m'
+#       - 'Makefile.common'
+#       - 'griffin/griffin*'
+#       - 'record/record_gpu_capture_metal.*'
+#       - 'record/record_gpu_session_metal.*'
+#       - 'record/record_gpu_dispatch_metal.*'
+#       - 'record/record_gpu_worker_vt*'
+#       - 'record/record_vt_packet.*'
+#       - 'record/record_stream_vt.*'
+#       - 'record/record_stream_output_vt.*'
+#       - 'record/record_stream_session_vt_native.h'
+#       - 'samples/record/rtmp_stream/**'
+#       - 'libretro-common/net/net_rtmp*'
+#       - 'libretro-common/include/net/net_rtmp*'
+#       - 'libretro-common/formats/flv/**'
+#       - 'libretro-common/include/formats/rflv_mux.h'
+#       - 'libretro-common/include/formats/rav1_sequence.h'
+#       - 'libretro-common/include/formats/video_color.h'
+#       - 'record/record_audio_queue.*'
+#       - 'record/record_at_audio.*'
+#       - 'record/record_at_resample.*'
+#       - 'samples/record/audiotoolbox_audio/**'
+#       - 'record/record_avfoundation_worker*'
+#       - 'record/record_avfoundation_session*'
+#       - 'record/record_mux_avfoundation.*'
+#       - 'record/shaders/capture_metal.*'
+#       - 'record/shaders/generate_metal.py'
+#       - 'samples/record/videotoolbox_encode/**'
+#       - 'samples/record/metal_frontend/**'
+#       - 'libretro-common/include/retro_atomic.h'
+#   pull_request:
+#     paths:
+#       - '.github/workflows/MacOS-videotoolbox-encode.yml'
+#       - 'gfx/common/videotoolbox_encode*.h'
+#       - 'libretro-common/formats/h265/rh265_sps_crop.c'
+#       - 'libretro-common/include/formats/rh265_sps_crop.h'
+#       - 'record/drivers/record_metal.*'
+#       - 'record/drivers/record_avfoundation*'
+#       - 'record/record_driver.*'
+#       - 'gfx/drivers/metal.m'
+#       - 'Makefile.common'
+#       - 'griffin/griffin*'
+#       - 'record/record_gpu_capture_metal.*'
+#       - 'record/record_gpu_session_metal.*'
+#       - 'record/record_gpu_dispatch_metal.*'
+#       - 'record/record_gpu_worker_vt*'
+#       - 'record/record_vt_packet.*'
+#       - 'record/record_stream_vt.*'
+#       - 'record/record_stream_output_vt.*'
+#       - 'record/record_stream_session_vt_native.h'
+#       - 'samples/record/rtmp_stream/**'
+#       - 'libretro-common/net/net_rtmp*'
+#       - 'libretro-common/include/net/net_rtmp*'
+#       - 'libretro-common/formats/flv/**'
+#       - 'libretro-common/include/formats/rflv_mux.h'
+#       - 'libretro-common/include/formats/rav1_sequence.h'
+#       - 'libretro-common/include/formats/video_color.h'
+#       - 'record/record_audio_queue.*'
+#       - 'record/record_at_audio.*'
+#       - 'record/record_at_resample.*'
+#       - 'samples/record/audiotoolbox_audio/**'
+#       - 'record/record_avfoundation_worker*'
+#       - 'record/record_avfoundation_session*'
+#       - 'record/record_mux_avfoundation.*'
+#       - 'record/shaders/capture_metal.*'
+#       - 'record/shaders/generate_metal.py'
+#       - 'samples/record/videotoolbox_encode/**'
+#       - 'samples/record/metal_frontend/**'
+#       - 'libretro-common/include/retro_atomic.h'
+#   workflow_dispatch:
+#     inputs:
+#       ios_sdk_only:
+#         description: 'Audit production VideoToolbox declarations against real iOS SDKs'
+#         type: boolean
+#         default: false
+#       native_aac_only:
+#         description: 'Run native AudioToolbox AAC acceptance without GPU/frontend jobs'
+#         type: boolean
+#         default: false
+#       frontend_stream_only:
+#         description: 'Run frontend streaming acceptance and both native frontend links'
+#         type: boolean
+#         default: false
+
 permissions:
   contents: read
 jobs:

@@ -25,32 +25,39 @@ name: CI cross-libc libretro-common/vfs samples
 # O_BINARY being in the flags; vfs_bulk_read_test's binary
 # transparency case is the one that catches its absence.
 
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    branches:
-      - master
-    paths:
-      - 'libretro-common/streams/file_stream.c'
-      - 'libretro-common/vfs/**'
-      - 'libretro-common/include/vfs/**'
-      - 'libretro-common/include/streams/file_stream.h'
-      - 'libretro-common/samples/file/vfs/**'
-      - 'libretro-common/fastjmp/**'
-      - 'libretro-common/include/fastjmp.h'
-      - 'libretro-common/samples/fastjmp/**'
-      - '.github/workflows/Cross-libc-vfs-samples.yml'
-  pull_request:
-    paths:
-      - 'libretro-common/streams/file_stream.c'
-      - 'libretro-common/vfs/**'
-      - 'libretro-common/include/vfs/**'
-      - 'libretro-common/include/streams/file_stream.h'
-      - 'libretro-common/samples/file/vfs/**'
-      - 'libretro-common/fastjmp/**'
-      - 'libretro-common/include/fastjmp.h'
-      - 'libretro-common/samples/fastjmp/**'
-      - '.github/workflows/Cross-libc-vfs-samples.yml'
   workflow_dispatch:
+
+# on:
+#   push:
+#     branches:
+#       - master
+#     paths:
+#       - 'libretro-common/streams/file_stream.c'
+#       - 'libretro-common/vfs/**'
+#       - 'libretro-common/include/vfs/**'
+#       - 'libretro-common/include/streams/file_stream.h'
+#       - 'libretro-common/samples/file/vfs/**'
+#       - 'libretro-common/fastjmp/**'
+#       - 'libretro-common/include/fastjmp.h'
+#       - 'libretro-common/samples/fastjmp/**'
+#       - '.github/workflows/Cross-libc-vfs-samples.yml'
+#   pull_request:
+#     paths:
+#       - 'libretro-common/streams/file_stream.c'
+#       - 'libretro-common/vfs/**'
+#       - 'libretro-common/include/vfs/**'
+#       - 'libretro-common/include/streams/file_stream.h'
+#       - 'libretro-common/samples/file/vfs/**'
+#       - 'libretro-common/fastjmp/**'
+#       - 'libretro-common/include/fastjmp.h'
+#       - 'libretro-common/samples/fastjmp/**'
+#       - '.github/workflows/Cross-libc-vfs-samples.yml'
+#   workflow_dispatch:
+#
 
 permissions:
   contents: read

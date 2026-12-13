@@ -1,39 +1,46 @@
 name: mDNS and DNS-SD C89
 
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'libretro-common/net/net_mdns*.c'
-      - 'libretro-common/include/net/net_mdns*.h'
-      - 'libretro-common/include/boolean.h'
-      - 'libretro-common/samples/net/mdns/**'
-      - '.github/workflows/mdns.yml'
-      - 'libretro-common/formats/pyrowave/shaders/**'
-      - 'tools/pyrowave*.py'
-      - 'samples/gfx/pyrowave_session/pyrowave_shader_test.c'
-      - 'samples/gfx/pyrowave_d3d11/**'
-      - 'Makefile.pyrowave'
-      - 'record/*pyrowave*'
-      - 'record/drivers/record_pyrowave.c'
-      - 'configuration.h'
-      - 'msg_hash.h'
-  pull_request:
-    paths:
-      - 'libretro-common/net/net_mdns*.c'
-      - 'libretro-common/include/net/net_mdns*.h'
-      - 'libretro-common/include/boolean.h'
-      - 'libretro-common/samples/net/mdns/**'
-      - '.github/workflows/mdns.yml'
-      - 'libretro-common/formats/pyrowave/shaders/**'
-      - 'tools/pyrowave*.py'
-      - 'samples/gfx/pyrowave_session/pyrowave_shader_test.c'
-      - 'samples/gfx/pyrowave_d3d11/**'
-      - 'Makefile.pyrowave'
-      - 'record/*pyrowave*'
-      - 'record/drivers/record_pyrowave.c'
-      - 'configuration.h'
-      - 'msg_hash.h'
+  workflow_dispatch:
+
+# on:
+#   push:
+#     branches: [master]
+#     paths:
+#       - 'libretro-common/net/net_mdns*.c'
+#       - 'libretro-common/include/net/net_mdns*.h'
+#       - 'libretro-common/include/boolean.h'
+#       - 'libretro-common/samples/net/mdns/**'
+#       - '.github/workflows/mdns.yml'
+#       - 'libretro-common/formats/pyrowave/shaders/**'
+#       - 'tools/pyrowave*.py'
+#       - 'samples/gfx/pyrowave_session/pyrowave_shader_test.c'
+#       - 'samples/gfx/pyrowave_d3d11/**'
+#       - 'Makefile.pyrowave'
+#       - 'record/*pyrowave*'
+#       - 'record/drivers/record_pyrowave.c'
+#       - 'configuration.h'
+#       - 'msg_hash.h'
+#   pull_request:
+#     paths:
+#       - 'libretro-common/net/net_mdns*.c'
+#       - 'libretro-common/include/net/net_mdns*.h'
+#       - 'libretro-common/include/boolean.h'
+#       - 'libretro-common/samples/net/mdns/**'
+#       - '.github/workflows/mdns.yml'
+#       - 'libretro-common/formats/pyrowave/shaders/**'
+#       - 'tools/pyrowave*.py'
+#       - 'samples/gfx/pyrowave_session/pyrowave_shader_test.c'
+#       - 'samples/gfx/pyrowave_d3d11/**'
+#       - 'Makefile.pyrowave'
+#       - 'record/*pyrowave*'
+#       - 'record/drivers/record_pyrowave.c'
+#       - 'configuration.h'
+#       - 'msg_hash.h'
+#
 
 permissions:
   contents: read

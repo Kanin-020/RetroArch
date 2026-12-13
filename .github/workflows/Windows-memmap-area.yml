@@ -14,22 +14,29 @@ name: CI Windows (memmap area)
 # somewhere else. A core with a guest RAM behind that reads and writes the
 # wrong addresses.
 
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'libretro-common/memmap/**'
-      - 'libretro-common/include/memmap.h'
-      - 'libretro-common/samples/memmap/**'
-      - '.github/workflows/Windows-memmap-area.yml'
-  pull_request:
-    paths:
-      - 'libretro-common/memmap/**'
-      - 'libretro-common/include/memmap.h'
-      - 'libretro-common/samples/memmap/**'
-      - '.github/workflows/Windows-memmap-area.yml'
-  repository_dispatch:
-    types: [run_build]
+  workflow_dispatch:
+
+# on:
+#   push:
+#     branches: [master]
+#     paths:
+#       - 'libretro-common/memmap/**'
+#       - 'libretro-common/include/memmap.h'
+#       - 'libretro-common/samples/memmap/**'
+#       - '.github/workflows/Windows-memmap-area.yml'
+#   pull_request:
+#     paths:
+#       - 'libretro-common/memmap/**'
+#       - 'libretro-common/include/memmap.h'
+#       - 'libretro-common/samples/memmap/**'
+#       - '.github/workflows/Windows-memmap-area.yml'
+#   repository_dispatch:
+#     types: [run_build]
+#
 
 permissions:
   contents: read

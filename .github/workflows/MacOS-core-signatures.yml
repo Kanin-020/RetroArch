@@ -7,63 +7,70 @@ name: CI macOS core signatures
 # loader. This runs each harness with Apple clang under ASan+UBSan and,
 # as on Linux, under TSan.
 
+# Twinpad (fork): la CI de este fork solo compila Linux (Linux*.yml).
+# Este workflow queda desactivado a propósito y solo se lanza a mano.
+# Para reactivarlo, restaura el bloque `on:` original de abajo.
 on:
-  push:
-    branches: [master]
-    paths:
-      - 'core_signature.c'
-      - 'core_signature.h'
-      - 'core_signature_io.c'
-      - 'core_signing_keys.h'
-      - 'core_install_check.c'
-      - 'core_install_check.h'
-      - 'core_load_check.c'
-      - 'core_load_check.h'
-      - 'core_load_file.c'
-      - 'core_load_file.h'
-      - 'core_trust_runtime.c'
-      - 'core_trust_runtime.h'
-      - 'libretro-common/crypto/**'
-      - 'libretro-common/include/crypto/**'
-      - 'libretro-common/dynamic/dylib.c'
-      - 'libretro-common/vfs/**'
-      - 'libretro-common/file/**'
-      - 'libretro-common/streams/file_stream.c'
-      - 'libretro-common/rthreads/**'
-      - 'libretro-common/queues/task_queue.c'
-      - 'samples/tasks/core_signature/**'
-      - 'samples/tasks/core_install_check/**'
-      - 'samples/tasks/core_load_check/**'
-      - 'samples/sample_objdir.mk'
-      - '.github/workflows/MacOS-core-signatures.yml'
-  pull_request:
-    paths:
-      - 'core_signature.c'
-      - 'core_signature.h'
-      - 'core_signature_io.c'
-      - 'core_signing_keys.h'
-      - 'core_install_check.c'
-      - 'core_install_check.h'
-      - 'core_load_check.c'
-      - 'core_load_check.h'
-      - 'core_load_file.c'
-      - 'core_load_file.h'
-      - 'core_trust_runtime.c'
-      - 'core_trust_runtime.h'
-      - 'libretro-common/crypto/**'
-      - 'libretro-common/include/crypto/**'
-      - 'libretro-common/dynamic/dylib.c'
-      - 'libretro-common/vfs/**'
-      - 'libretro-common/file/**'
-      - 'libretro-common/streams/file_stream.c'
-      - 'libretro-common/rthreads/**'
-      - 'libretro-common/queues/task_queue.c'
-      - 'samples/tasks/core_signature/**'
-      - 'samples/tasks/core_install_check/**'
-      - 'samples/tasks/core_load_check/**'
-      - 'samples/sample_objdir.mk'
-      - '.github/workflows/MacOS-core-signatures.yml'
   workflow_dispatch:
+
+# on:
+#   push:
+#     branches: [master]
+#     paths:
+#       - 'core_signature.c'
+#       - 'core_signature.h'
+#       - 'core_signature_io.c'
+#       - 'core_signing_keys.h'
+#       - 'core_install_check.c'
+#       - 'core_install_check.h'
+#       - 'core_load_check.c'
+#       - 'core_load_check.h'
+#       - 'core_load_file.c'
+#       - 'core_load_file.h'
+#       - 'core_trust_runtime.c'
+#       - 'core_trust_runtime.h'
+#       - 'libretro-common/crypto/**'
+#       - 'libretro-common/include/crypto/**'
+#       - 'libretro-common/dynamic/dylib.c'
+#       - 'libretro-common/vfs/**'
+#       - 'libretro-common/file/**'
+#       - 'libretro-common/streams/file_stream.c'
+#       - 'libretro-common/rthreads/**'
+#       - 'libretro-common/queues/task_queue.c'
+#       - 'samples/tasks/core_signature/**'
+#       - 'samples/tasks/core_install_check/**'
+#       - 'samples/tasks/core_load_check/**'
+#       - 'samples/sample_objdir.mk'
+#       - '.github/workflows/MacOS-core-signatures.yml'
+#   pull_request:
+#     paths:
+#       - 'core_signature.c'
+#       - 'core_signature.h'
+#       - 'core_signature_io.c'
+#       - 'core_signing_keys.h'
+#       - 'core_install_check.c'
+#       - 'core_install_check.h'
+#       - 'core_load_check.c'
+#       - 'core_load_check.h'
+#       - 'core_load_file.c'
+#       - 'core_load_file.h'
+#       - 'core_trust_runtime.c'
+#       - 'core_trust_runtime.h'
+#       - 'libretro-common/crypto/**'
+#       - 'libretro-common/include/crypto/**'
+#       - 'libretro-common/dynamic/dylib.c'
+#       - 'libretro-common/vfs/**'
+#       - 'libretro-common/file/**'
+#       - 'libretro-common/streams/file_stream.c'
+#       - 'libretro-common/rthreads/**'
+#       - 'libretro-common/queues/task_queue.c'
+#       - 'samples/tasks/core_signature/**'
+#       - 'samples/tasks/core_install_check/**'
+#       - 'samples/tasks/core_load_check/**'
+#       - 'samples/sample_objdir.mk'
+#       - '.github/workflows/MacOS-core-signatures.yml'
+#   workflow_dispatch:
+#
 
 permissions:
   contents: read
