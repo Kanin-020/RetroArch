@@ -116,7 +116,10 @@ jobs:
       - name: Install flatpak
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          # eu-strip (elfutils) es obligatorio en el host: flatpak-builder lo usa
+          # para separar los símbolos de depuración y sin él aborta con
+          # «Failed to execute child process eu-strip».
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
           flatpak remote-add --if-not-exists --user flathub \
             https://flathub.org/repo/flathub.flatpakrepo
 
