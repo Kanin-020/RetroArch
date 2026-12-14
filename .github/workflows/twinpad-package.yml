@@ -1,0 +1,140 @@
+# Único workflow activo del fork: compila RetroArch con el pegamento de Twinpad
+# y su plugin (`libtwinpad.so`), y empaqueta AppImage y Flatpak.
+#
+# Los workflows que venían del upstream están en `.github/workflows-disabled/`:
+# GitHub solo ejecuta lo que está en `.github/workflows/`.
+
+name: Twinpad packages
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      client_sdk_ref:
+        description: "Ref del repo twinpad cuyo client-sdk se compila"
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+env:
+  TWINPAD_REPO: Kanin-020/twinpad
+  OUTPUT_APPIMAGE: Twinpad-RetroArch-x86_64.AppImage
+  OUTPUT_FLATPAK: Twinpad-RetroArch-x86_64.flatpak
+
+jobs:
+  appimage:
+    name: AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # El SDK de integración vive en el repo Twinpad; se copia a `client-sdk/`
+      # porque el plugin lo enlaza con `-DTWINPAD_CLIENT_SDK_DIR`.
+      - name: Checkout Twinpad client SDK
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TWINPAD_REPO }}
+          ref: ${{ inputs.client_sdk_ref || 'main' }}
+          path: twinpad-sdk
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config cmake wget file libfuse2 \
+            libopenh264-dev \
+            libxkbcommon-dev libx11-xcb-dev libvulkan-dev libpipewire-0.3-dev \
+            zlib1g-dev libfreetype-dev libegl1-mesa-dev libgles2-mesa-dev \
+            libgbm-dev libavcodec-dev libsdl2-dev libsdl-image1.2-dev \
+            libxml2-dev yasm
+
+      - name: Prepare the SDK
+        run: cp -a twinpad-sdk/client-sdk client-sdk
+
+      - name: Build the Twinpad plugin
+        run: |
+          cmake -S twinpad -B twinpad/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTWINPAD_BUILD_TESTS=OFF \
+            -DTWINPAD_CLIENT_SDK_DIR="$PWD/client-sdk"
+          cmake --build twinpad/build -j"$(nproc)"
+
+      - name: Build RetroArch
+        run: |
+          ./configure --enable-twinpad --prefix=/usr
+          make -j"$(nproc)"
+
+      - name: Package AppImage
+        run: |
+          set -euo pipefail
+          make install DESTDIR="$PWD/AppDir"
+          install -Dm755 twinpad/build/libtwinpad.so AppDir/usr/lib/libtwinpad.so
+
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+            --appdir AppDir \
+            -e AppDir/usr/bin/retroarch \
+            -l AppDir/usr/lib/libtwinpad.so \
+            -d AppDir/usr/share/applications/com.libretro.RetroArch.desktop \
+            -i media/com.libretro.RetroArch.svg \
+            --output appimage
+
+          built="$(ls ./*.AppImage | grep -v linuxdeploy | head -n 1)"
+          mv "$built" "$OUTPUT_APPIMAGE"
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: Twinpad-RetroArch-x86_64.AppImage
+          if-no-files-found: error
+
+  flatpak:
+    name: Flatpak
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout Twinpad client SDK
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TWINPAD_REPO }}
+          ref: ${{ inputs.client_sdk_ref || 'main' }}
+          path: twinpad-sdk
+          persist-credentials: false
+
+      - name: Install flatpak
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          flatpak remote-add --if-not-exists --user flathub \
+            https://flathub.org/repo/flathub.flatpakrepo
+
+      - name: Prepare the SDK
+        run: cp -a twinpad-sdk/client-sdk client-sdk
+
+      - name: Build the flatpak
+        run: |
+          flatpak-builder --user --force-clean --install-deps-from=flathub \
+            --repo=repo --default-branch=stable \
+            build-flatpak \
+            packaging/flatpak/com.libretro.RetroArch.Twinpad.json
+          flatpak build-bundle repo "$OUTPUT_FLATPAK" \
+            com.libretro.RetroArch.Twinpad stable
+
+      - name: Upload flatpak
+        uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: Twinpad-RetroArch-x86_64.flatpak
+          if-no-files-found: error

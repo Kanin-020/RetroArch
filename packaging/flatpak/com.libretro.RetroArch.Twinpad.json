@@ -1,0 +1,80 @@
+{
+  "app-id": "com.libretro.RetroArch.Twinpad",
+  "runtime": "org.kde.Platform",
+  "runtime-version": "6.11",
+  "sdk": "org.kde.Sdk",
+  "command": "retroarch",
+  "rename-icon": "com.libretro.RetroArch",
+  "rename-desktop-file": "com.libretro.RetroArch.desktop",
+  "finish-args": [
+    "--socket=fallback-x11",
+    "--socket=wayland",
+    "--socket=pulseaudio",
+    "--share=ipc",
+    "--share=network",
+    "--device=all",
+    "--filesystem=host",
+    "--filesystem=/run/udev:ro",
+    "--filesystem=xdg-run/pipewire-0",
+    "--allow=multiarch",
+    "--talk-name=org.freedesktop.ScreenSaver",
+    "--talk-name=org.freedesktop.PowerManagement.Inhibit",
+    "--talk-name=org.freedesktop.login1"
+  ],
+  "modules": [
+    {
+      "name": "nasm",
+      "buildsystem": "autotools",
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/nasm-2.16.03.tar.xz",
+          "sha256": "1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148"
+        }
+      ]
+    },
+    {
+      "name": "openh264",
+      "buildsystem": "simple",
+      "build-commands": [
+        "make -j${FLATPAK_BUILDER_N_JOBS} BUILDTYPE=Release PREFIX=${FLATPAK_DEST} install"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/cisco/openh264/archive/refs/tags/v2.6.0.tar.gz",
+          "sha256": "558544ad358283a7ab2930d69a9ceddf913f4a51ee9bf1bfb9e377322af81a69"
+        }
+      ]
+    },
+    {
+      "name": "retroarch-twinpad",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cmake -S twinpad -B twinpad/build -DCMAKE_BUILD_TYPE=Release -DTWINPAD_BUILD_TESTS=OFF -DTWINPAD_CLIENT_SDK_DIR=${PWD}/client-sdk",
+        "cmake --build twinpad/build -j${FLATPAK_BUILDER_N_JOBS}",
+        "./configure --enable-twinpad --enable-dbus --prefix=${FLATPAK_DEST}",
+        "make -j${FLATPAK_BUILDER_N_JOBS}",
+        "make install",
+        "install -Dm755 twinpad/build/libtwinpad.so ${FLATPAK_DEST}/lib/libtwinpad.so",
+        "mkdir -p ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps",
+        "mv ${FLATPAK_DEST}/share/pixmaps/com.libretro.RetroArch.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/ || true",
+        "rmdir ${FLATPAK_DEST}/share/pixmaps || true"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../..",
+          "skip": [
+            ".git",
+            "deps",
+            "build",
+            "twinpad/build",
+            "twinpad-sdk",
+            "AppDir"
+          ]
+        }
+      ]
+    }
+  ]
+}
