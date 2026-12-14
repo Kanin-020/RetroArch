@@ -8914,6 +8914,17 @@ input_core_set_sensor_state_slot[CORE_INSTANCE_SLOTS] =
    CORE_INSTANCE_SLOT_TABLE(input_core_set_sensor_state,
          input_core_set_sensor_state_shadow);
 
+/* CR-197: con el plugin Twinpad cargado, la inercia del teléfono tiene
+ * prioridad sobre el driver de sensores de RetroArch; sin muestra del
+ * teléfono se usa el driver nativo. */
+static float input_core_sensor_read(unsigned port, unsigned id)
+{
+   float value = 0.0f;
+   if (twinpad_host_sensor(port, id, &value))
+      return value;
+   return input_get_sensor_state(port, id);
+}
+
 static float input_core_get_sensor_state_inst(unsigned slot,
       unsigned port, unsigned id)
 {
@@ -8936,7 +8947,7 @@ static float input_core_get_sensor_state_inst(unsigned slot,
          return 0.0f;
       if (!(input_st->core_sub_sensors & bit))
          return 0.0f;
-      return input_get_sensor_state(port, id);
+      return input_core_sensor_read(port, id);
    }
 
    /* Only return data for sensor types the core has enabled */
@@ -8947,7 +8958,7 @@ static float input_core_get_sensor_state_inst(unsigned slot,
       && !input_st->core_gyro_rate)
       return 0.0f;
 
-   return input_get_sensor_state(port, id);
+   return input_core_sensor_read(port, id);
 }
 
 float input_core_get_sensor_state(unsigned port, unsigned id)

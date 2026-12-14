@@ -12,4 +12,11 @@ namespace twinpad {
 // botones y sticks. Y+ es abajo, como RETRO_DEVICE_ANALOG.
 void mapInput(const twinpad_input& report, twinpad_state& out);
 
+// CR-197: un eje de la interfaz de sensores de libretro (TWINPAD_SENSOR_*). El
+// wire ya viene en el marco landscape de AndroidDSU (X derecha, Y arriba, Z
+// hacia el usuario; SPEC-004 §4), el mismo de `RETRO_SENSOR_*`, así que solo
+// cambia la unidad del acelerómetro (m/s² → g). Devuelve false sin muestra o
+// con un id que no es de sensor.
+bool sensorValue(const twinpad_input& report, unsigned id, float* out);
+
 }  // namespace twinpad

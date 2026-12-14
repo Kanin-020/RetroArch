@@ -37,6 +37,7 @@ typedef int (*twinpad_mic_open_t)(unsigned);
 typedef void (*twinpad_mic_close_t)(void);
 typedef void (*twinpad_mic_set_state_t)(int);
 typedef int (*twinpad_mic_read_t)(int16_t *, unsigned, unsigned);
+typedef int (*twinpad_sensor_t)(unsigned, unsigned, float *);
 
 static int s_loaded;
 static int s_disabled;
@@ -67,6 +68,7 @@ static twinpad_mic_open_t s_mic_open;
 static twinpad_mic_close_t s_mic_close;
 static twinpad_mic_set_state_t s_mic_set_state;
 static twinpad_mic_read_t s_mic_read;
+static twinpad_sensor_t s_sensor;
 
 /* El puntero de `retro_microphone_t` es opaco para RetroArch. Mientras el
  * plugin tenga abierta una sesión lógica, este dummy identifica el handle. */
@@ -125,6 +127,7 @@ static void twinpad_host_clear_symbols(void)
    s_mic_close    = NULL;
    s_mic_set_state = NULL;
    s_mic_read     = NULL;
+   s_sensor       = NULL;
    s_mic_open_flag = 0;
    s_mic_active   = 0;
 }
@@ -231,6 +234,7 @@ void twinpad_host_init(void)
    s_mic_close   = (twinpad_mic_close_t)GetProcAddress(s_handle, "twinpad_mic_close");
    s_mic_set_state = (twinpad_mic_set_state_t)GetProcAddress(s_handle, "twinpad_mic_set_state");
    s_mic_read    = (twinpad_mic_read_t)GetProcAddress(s_handle, "twinpad_mic_read");
+   s_sensor      = (twinpad_sensor_t)GetProcAddress(s_handle, "twinpad_sensor");
 #else
    s_api_version = (twinpad_api_version_t)dlsym(s_handle, "twinpad_api_version");
    s_available   = (twinpad_available_t)dlsym(s_handle, "twinpad_available");
@@ -249,12 +253,14 @@ void twinpad_host_init(void)
    s_mic_close   = (twinpad_mic_close_t)dlsym(s_handle, "twinpad_mic_close");
    s_mic_set_state = (twinpad_mic_set_state_t)dlsym(s_handle, "twinpad_mic_set_state");
    s_mic_read    = (twinpad_mic_read_t)dlsym(s_handle, "twinpad_mic_read");
+   s_sensor      = (twinpad_sensor_t)dlsym(s_handle, "twinpad_sensor");
 #endif
 
    if (   !s_api_version || !s_available || !s_connected || !s_enabled
        || !s_set_enabled || !s_set_layout || !s_start || !s_stop
        || !s_frame || !s_snapshot || !s_screen_rect || !s_top_rect
        || !s_mic_open || !s_mic_close || !s_mic_set_state || !s_mic_read
+       || !s_sensor
        || s_api_version() != TWINPAD_API_VERSION || !s_available())
    {
       RARCH_WARN("[Twinpad] plugin ABI mismatch; second screen and phone input disabled.\n");
@@ -434,6 +440,24 @@ int twinpad_host_microphone_interface(struct retro_microphone_interface *interfa
    if (!logged)
    {
       RARCH_LOG("[Twinpad] microphone interface exposed to core.\n");
+      logged = 1;
+   }
+   return 1;
+}
+
+int twinpad_host_sensor(unsigned port, unsigned id, float *value)
+{
+   static int logged;
+
+   if (!value || !s_loaded || !s_sensor)
+      return 0;
+   /* CR-197: el core pide el eje con `get_sensor_input`; el teléfono del
+    * puerto (jugador port+1) lo responde mientras haya muestra. */
+   if (!s_sensor(port + 1, id, value))
+      return 0;
+   if (!logged)
+   {
+      RARCH_LOG("[Twinpad] sensor interface in use (port %u).\n", port);
       logged = 1;
    }
    return 1;

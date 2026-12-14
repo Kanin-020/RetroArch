@@ -33,6 +33,16 @@ std::atomic<unsigned> sFrameHeight{0};
 // durante I/O), así que aquí no hace falta otro.
 std::vector<uint8_t> sRgba;
 
+// CR-197: última inercia de cada jugador. El wire omite `motion` en los
+// reportes que no traen sensores, así que el host conserva la última muestra
+// (el mismo criterio que el adaptador de Cemu). Lo lee el hilo de input, igual
+// que `twinpad_snapshot`, sin candado propio.
+struct MotionCache {
+    bool has = false;
+    twinpad_input sample{};
+};
+MotionCache sMotion[TWINPAD_CLIENT_MAX_PLAYERS];
+
 bool layoutEnabled() {
     return sLayout.load(std::memory_order_acquire) || twinpad::twinpadLayoutEnabled();
 }
@@ -145,6 +155,22 @@ int twinpad_snapshot_player(unsigned player, twinpad_state* out) {
     out->touch_y = player == 1 ? static_cast<int>(report.touch_y) : 0;
     out->touch_pressed = touch ? 1 : 0;
     return 1;
+}
+
+int twinpad_sensor(unsigned player, unsigned id, float* value) {
+    if (value == nullptr || sClient == nullptr || player < 1 ||
+        player > TWINPAD_CLIENT_MAX_PLAYERS)
+        return 0;
+
+    MotionCache& cache = sMotion[player - 1];
+    twinpad_input report{};
+    if (twinpad_client_take_input(sClient, player, &report) && report.has_motion) {
+        cache.has = true;
+        cache.sample = report;
+    }
+    if (!cache.has)
+        return 0;
+    return twinpad::sensorValue(cache.sample, id, value) ? 1 : 0;
 }
 
 int twinpad_mic_open(unsigned rate) {

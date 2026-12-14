@@ -32,6 +32,7 @@ engancha en estos sitios:
 | `gfx/video_driver.c` (por cuadro SW) | entrega al driver solo la pantalla superior cuando el ajuste Twinpad está activo; el plugin ya leyó el cuadro completo del cache |
 | `gfx/video_driver.c` (por cuadro HW) | si el core dibuja en GPU, lee el viewport presentado (`read_viewport_bgrx`/`read_viewport`, la misma vía que la grabación) y lo ofrece al plugin |
 | `input/input_driver.c` (`input_state_internal`) | mezcla botones, sticks y puntero del teléfono en el puerto del jugador |
+| `input/input_driver.c` (`input_core_get_sensor_state_inst`) | entrega la inercia del teléfono al `get_sensor_input` del core (CR-197) |
 | `retroarch.c` (arranque/cierre) | carga la biblioteca con `dlopen()` y la descarga al salir; el hilo de red arranca con el primer cuadro y reintenta cada 2 s |
 
 ## La Segunda pantalla
@@ -157,6 +158,12 @@ Para el micrófono, un core que use la interfaz deja además:
 Si no aparece `microphone open`, ese core no está usando la interfaz de
 micrófono de libretro.
 
+Para el giro, el primer eje que pida el core deja la línea:
+
+```
+[Twinpad] sensor interface in use (port 0).
+```
+
 `waiting` significa que el plugin está cargado pero no hay teléfono conectado al
 Servidor; el PC sigue recortando si el layout es Twinpad. Si no aparece ninguna
 línea `plugin loaded`, el host no encontró la biblioteca y el teléfono no puede
@@ -185,7 +192,10 @@ recibir imagen.
 - En el teléfono, un toque dentro de la hitbox de un control visible se consume
   como botón/stick, no como pantalla táctil. Para usar el stylus, toca una zona
   libre del vídeo u oculta los controles.
-- No hay inercia, rumble ni cambio de pantalla: el wire los define para otros
+- La inercia sale solo por la interfaz de sensores de libretro: el core debe
+  pedirla (`RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE`) y RetroArch tener activo
+  `Input → Sensors`. Sin muestra del teléfono el core lee el driver de sensores
+  del PC. No hay rumble ni cambio de pantalla: el wire los define para otros
   hosts y aquí no hay aún consumidor.
 - El micrófono depende de que el core use la interfaz de libretro; no sustituye
   al driver de micrófono de RetroArch ni activa `microphone_enable`.

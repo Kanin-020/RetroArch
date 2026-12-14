@@ -8,7 +8,22 @@ int axis(int value) {
     return static_cast<int>(value) * 258;
 }
 
+// Gravedad estándar: el wire da m/s² y `RETRO_SENSOR_ACCELEROMETER_*` pide g.
+constexpr float kStandardGravity = 9.80665f;
+
 }  // namespace
+
+bool sensorValue(const twinpad_input& report, unsigned id, float* out) {
+    if (out == nullptr || !report.has_motion)
+        return false;
+    if (id <= TWINPAD_SENSOR_ACCEL_Z)
+        *out = report.accel[id] / kStandardGravity;
+    else if (id <= TWINPAD_SENSOR_GYRO_Z)
+        *out = report.gyro[id - TWINPAD_SENSOR_GYRO_X];
+    else
+        return false;
+    return true;
+}
 
 void mapInput(const twinpad_input& report, twinpad_state& out) {
     out.buttons = 0;

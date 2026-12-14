@@ -8,7 +8,7 @@
  * symbols below up by name, so the plugin can be built (and shipped) on its
  * own timeline. Keep this header C89-clean. */
 
-#define TWINPAD_API_VERSION 3
+#define TWINPAD_API_VERSION 4
 
 /* libretro pixel formats, mirrored so the plugin does not include libretro.h. */
 enum {
@@ -95,6 +95,23 @@ TWINPAD_API int twinpad_snapshot(twinpad_state *out);
 /* CR-174: snapshot de un Twinpad concreto (1..8). `twinpad_snapshot` sigue
  * siendo el del jugador 1. Solo el jugador 1 lleva datos táctiles. */
 TWINPAD_API int twinpad_snapshot_player(unsigned player, twinpad_state *out);
+
+/* CR-197: ids de la interfaz de sensores de libretro (RETRO_SENSOR_*),
+ * espejados para no incluir libretro.h. */
+enum {
+    TWINPAD_SENSOR_ACCEL_X = 0,
+    TWINPAD_SENSOR_ACCEL_Y = 1,
+    TWINPAD_SENSOR_ACCEL_Z = 2,
+    TWINPAD_SENSOR_GYRO_X = 3,
+    TWINPAD_SENSOR_GYRO_Y = 4,
+    TWINPAD_SENSOR_GYRO_Z = 5
+};
+
+/* CR-197: un eje del teléfono en la convención de `RETRO_SENSOR_*`
+ * (acelerómetro en g, giroscopio en rad/s). Devuelve 1 y escribe `value` si el
+ * jugador ya envió inercia (se conserva la última muestra cuando un reporte
+ * llega sin `motion`); 0 si nunca hubo muestra o el id no es de sensor. */
+TWINPAD_API int twinpad_sensor(unsigned player, unsigned id, float *value);
 
 /* CR-175: micrófono del teléfono para cores que usan la interfaz de libretro.
  * `twinpad_mic_open` abre una sesión lógica (rate = tasa que pedirá el core; 0

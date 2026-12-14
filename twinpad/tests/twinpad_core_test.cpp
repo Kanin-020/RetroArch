@@ -77,6 +77,44 @@ void TestPadMap() {
         "padmap: no escribe el táctil");
 }
 
+void TestSensor() {
+    // CR-197: el wire da m/s² y rad/s en el marco landscape de AndroidDSU
+    // (SPEC-004 §4); la interfaz de sensores de libretro pide g y rad/s, sin
+    // cambiar ejes.
+    twinpad_input report{};
+    report.has_motion = 1;
+    report.accel[0] = 0.0f;
+    report.accel[1] = 9.80665f;
+    report.accel[2] = -4.903325f;
+    report.gyro[0] = 1.0f;
+    report.gyro[1] = -2.0f;
+    report.gyro[2] = 3.0f;
+
+    float value = 0.0f;
+    Check(sensorValue(report, TWINPAD_SENSOR_ACCEL_Y, &value) && value > 0.999f &&
+            value < 1.001f,
+        "sensor: acelerómetro Y en g");
+    Check(sensorValue(report, TWINPAD_SENSOR_ACCEL_X, &value) && value == 0.0f,
+        "sensor: acelerómetro X en reposo");
+    Check(sensorValue(report, TWINPAD_SENSOR_ACCEL_Z, &value) && value < -0.499f &&
+            value > -0.501f,
+        "sensor: acelerómetro Z con signo");
+    Check(sensorValue(report, TWINPAD_SENSOR_GYRO_Y, &value) && value == -2.0f,
+        "sensor: giroscopio Y en rad/s");
+    Check(sensorValue(report, TWINPAD_SENSOR_GYRO_Z, &value) && value == 3.0f,
+        "sensor: giroscopio Z en rad/s");
+
+    // Un id que no es de sensor no toca el destino.
+    float untouched = 7.0f;
+    Check(!sensorValue(report, 6u, &untouched) && untouched == 7.0f,
+        "sensor: id fuera de rango");
+    // El wire omite `motion` en los reportes de botones: el host conserva la
+    // última muestra, no inventa una nueva.
+    twinpad_input idle{};
+    Check(!sensorValue(idle, TWINPAD_SENSOR_ACCEL_X, &value), "sensor: sin muestra");
+    Check(!sensorValue(report, TWINPAD_SENSOR_ACCEL_X, nullptr), "sensor: sin destino");
+}
+
 void TestScreenRect() {
     // Sin el layout Twinpad el teléfono duplica el cuadro completo del PC,
     // sea cual sea el layout del core.
@@ -155,6 +193,7 @@ void TestCropRgb565() {
 
 int main() {
     TestPadMap();
+    TestSensor();
     TestScreenRect();
     TestCropXrgb();
     TestCropRgb565();
