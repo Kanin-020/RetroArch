@@ -45,6 +45,9 @@ static int s_forced_off;
 static int s_started;
 static int s_layout = -1;
 static int s_frame_ok = -1;
+/* CR-201: último estado de conexión visto por el cambio automático de
+ * `Screen Layout` (-1 = todavía sin evaluar). */
+static int s_auto_connected = -1;
 #ifdef _WIN32
 static HMODULE s_handle;
 #else
@@ -152,6 +155,7 @@ static void twinpad_host_unload(void)
    }
    s_loaded   = 0;
    s_frame_ok = -1;
+   s_auto_connected = -1;
 }
 
 void twinpad_host_init(void)
@@ -310,6 +314,30 @@ void twinpad_host_layout_sync(void)
    s_set_layout(enabled);
    s_layout = enabled;
    RARCH_LOG("[Twinpad] layout %s.\n", enabled ? "on" : "off");
+}
+
+void twinpad_host_auto_layout(void)
+{
+   settings_t *settings = config_get_ptr();
+   int connected;
+   unsigned wanted;
+
+   if (!s_loaded || !settings)
+      return;
+   connected = twinpad_host_connected();
+   if (connected == s_auto_connected)
+      return;
+   s_auto_connected = connected;
+   wanted = connected ? VIDEO_SCREEN_LAYOUT_TWINPAD
+                      : VIDEO_SCREEN_LAYOUT_VERTICAL;
+   if (settings->uints.video_screen_layout != wanted)
+   {
+      configuration_set_uint(settings, settings->uints.video_screen_layout,
+            wanted);
+      RARCH_LOG("[Twinpad] Screen Layout auto -> %s.\n",
+            connected ? "Twinpad" : "Vertical (default)");
+   }
+   twinpad_host_layout_sync();
 }
 
 int twinpad_host_top_rect(unsigned width, unsigned height,

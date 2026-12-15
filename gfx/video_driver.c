@@ -7483,6 +7483,11 @@ void video_driver_publish_vp_params(void)
 {
    video_driver_state_t *video_st = &video_driver_st;
    settings_t *settings           = config_get_ptr();
+#ifdef HAVE_TWINPAD
+   /* CR-201: el ajuste sigue a la conexión de Twinpad antes de calcular el
+    * viewport de este cuadro. */
+   twinpad_host_auto_layout();
+#endif
    retro_atomic_int_t *b          = video_st->vp_params_bits;
    int v[VIDEO_VP_PARAM_SLOTS];
    int i;

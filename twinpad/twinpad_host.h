@@ -19,6 +19,10 @@ int twinpad_host_connected(void);
 /* Sincroniza la opción Twinpad de `Screen Layout` con el plugin. */
 void twinpad_host_layout_sync(void);
 
+/* CR-201: con Twinpad conectado pone `Screen Layout` en Twinpad; al
+ * desconectarse lo devuelve al valor por defecto (Vertical). */
+void twinpad_host_auto_layout(void);
+
 /* Recorte que ve el PC con el layout Twinpad. Devuelve 1 y escribe las
  * dimensiones visibles; 0 si el PC muestra el cuadro entero. */
 int twinpad_host_top_rect(unsigned width, unsigned height,
