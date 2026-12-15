@@ -5574,6 +5574,55 @@ static bool gl3_read_viewport_bgrx(void *data, uint8_t *buffer,
    return gl3_read_viewport_internal(gl, buffer, is_idle, true);
 }
 
+/* The core's whole hardware frame, as B,G,R,X with the row order GL
+ * returns. Reads the FBO the core renders into, before the driver
+ * crops it to a view for the screen. */
+static bool gl3_read_hw_frame_bgrx(void *data, uint8_t *buffer,
+      unsigned width, unsigned height, bool *bottom_up)
+{
+   gl3_t *gl = (gl3_t*)data;
+   GLint prev_read_fbo = 0;
+   size_t pixels;
+   size_t i;
+
+   if (     !gl || !buffer || !width || !height
+         || !(gl->flags & GL3_FLAG_HW_RENDER_ENABLE)
+         || !gl->hw_render_fbo || !gl->hw_render_texture)
+      return false;
+   if (     width  > VIDEO_SCALE_W(gl->hw_render_max_dims)
+         || height > VIDEO_SCALE_H(gl->hw_render_max_dims))
+      return false;
+   if (     (gl->flags & GL3_FLAG_USE_SHARED_CONTEXT)
+         && !gl3_core_context_is_mains(gl))
+      gl->ctx_driver->bind_hw_render(gl->ctx_data, true);
+   if (bottom_up)
+      *bottom_up = (gl->flags & GL3_FLAG_HW_RENDER_BOTTOM_LEFT) != 0;
+   glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_read_fbo);
+   glBindFramebuffer(GL_READ_FRAMEBUFFER, gl->hw_render_fbo);
+#ifndef HAVE_OPENGLES
+   glReadBuffer(GL_COLOR_ATTACHMENT0);
+#endif
+   glPixelStorei(GL_PACK_ALIGNMENT, 4);
+   glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+   glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+   glReadPixels(0, 0, (GLsizei)width, (GLsizei)height,
+         GL_RGBA, GL_UNSIGNED_BYTE, buffer);
+   glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prev_read_fbo);
+#ifndef HAVE_OPENGLES
+   glReadBuffer(prev_read_fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK);
+#endif
+   pixels = (size_t)width * (size_t)height;
+   for (i = 0; i < pixels; i++)
+   {
+      uint8_t *p = buffer + i * 4;
+      uint8_t  r = p[0];
+      p[0] = p[2];
+      p[2] = r;
+      p[3] = 0xff;
+   }
+   return true;
+}
+
 /* @width x @height texels of a software frame, @pitch bytes a row, into
  * the texture bound at (0, 0): read out of a frame memory buffer by the
  * GL where the frame is in one. */
@@ -10653,7 +10702,8 @@ video_driver_t video_gl3 = {
 #endif
 #endif
    gl3_read_viewport_bgrx,
-   true /* max_geometry_in_place */
+   true, /* max_geometry_in_place */
+   gl3_read_hw_frame_bgrx
 };
 
 #ifdef HAVE_GL_MENU_BLOOM

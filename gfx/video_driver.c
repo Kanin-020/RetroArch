@@ -46,7 +46,8 @@
 #ifdef HAVE_TWINPAD
 #include "../twinpad/twinpad_host.h"
 
-static void video_driver_twinpad_hw_frame(void);
+static void video_driver_twinpad_hw_frame(unsigned frame_width,
+      unsigned frame_height);
 void video_driver_twinpad_hw_deinit(void);
 #endif
 #include "common/video_mode_select.h"
@@ -5207,6 +5208,12 @@ void video_driver_clear_views(void)
    video_driver_views_set_count(video_st, 0);
    memset(&video_st->views,        0, sizeof(video_st->views));
    memset(&video_st->views_split,  0, sizeof(video_st->views_split));
+#ifdef HAVE_TWINPAD
+   memset(&video_st->views_twinpad, 0, sizeof(video_st->views_twinpad));
+   video_st->views_twinpad_core  = 0;
+   video_st->views_twinpad_valid = false;
+   video_st->views_twinpad_on    = false;
+#endif
    memset(&video_st->views_core,   0, sizeof(video_st->views_core));
    memset(&video_st->views_frame,  0, sizeof(video_st->views_frame));
    memset(&video_st->views_layout, 0, sizeof(video_st->views_layout));
@@ -6431,6 +6438,54 @@ static VIDEO_NOINLINE const video_views_map_t *video_driver_views_split(
    return &video_st->views_split;
 }
 
+#ifdef HAVE_TWINPAD
+/* For a hardware frame with the Twinpad layout: the one view the PC
+ * shows, the top screen, in the coordinates of the core's whole frame.
+ * Empty when the layout is off or leaves the frame whole. */
+static VIDEO_NOINLINE const video_views_map_t *video_driver_views_twinpad(
+      video_driver_state_t *video_st, const settings_t *settings,
+      unsigned core_dims, bool fresh)
+{
+   unsigned width  = VIDEO_SCALE_W(core_dims);
+   unsigned height = VIDEO_SCALE_H(core_dims);
+   unsigned top_w  = 0;
+   unsigned top_h  = 0;
+   bool on;
+
+   if (!fresh)
+      return &video_st->views_twinpad;
+   on = settings->uints.video_screen_layout == VIDEO_SCREEN_LAYOUT_TWINPAD
+      && twinpad_host_top_rect(width, height, &top_w, &top_h)
+      && top_w && top_h && (top_w != width || top_h != height);
+   if (     video_st->views_twinpad_valid
+         && video_st->views_twinpad_on   == on
+         && video_st->views_twinpad_core == core_dims)
+      return &video_st->views_twinpad;
+   memset(&video_st->views_twinpad, 0, sizeof(video_st->views_twinpad));
+   if (on)
+   {
+      struct retro_video_view *v = &video_st->views_twinpad.views[0];
+      v->x            = 0;
+      v->y            = 0;
+      v->width        = top_w;
+      v->height       = top_h;
+      v->screen       = 0;
+      v->eye          = RETRO_VIDEO_VIEW_EYE_NONE;
+      v->aspect_ratio = 0.0f;
+      video_st->views_twinpad.num_views   = 1;
+      video_st->views_twinpad.num_screens = 1;
+   }
+   if (on)
+      RARCH_LOG("[Twinpad] PC view %ux%u of %ux%u.\n",
+            top_w, top_h, width, height);
+   video_st->views_twinpad_on    = on;
+   video_st->views_twinpad_core  = core_dims;
+   video_st->views_twinpad_valid = true;
+   video_st->views_gen++;
+   return &video_st->views_twinpad;
+}
+#endif
+
 /* Fills the frame's views and layout. A repeated frame (no data), or one
  * that will not be presented (frameskip), reuses the last map, since the
  * driver's last presented (or repeated) textures still match it. @now
@@ -6457,6 +6512,11 @@ static void video_driver_views_frame(video_driver_state_t *video_st,
 #endif
    /* The core's map, or one its frames are cut into */
    map         = &video_st->views;
+#ifdef HAVE_TWINPAD
+   if (!map->num_views && data == RETRO_HW_FRAME_BUFFER_VALID)
+      map      = video_driver_views_twinpad(video_st, settings, core_dims,
+            data && render_frame && !redraw);
+#endif
    if (!map->num_views)
       map      = video_driver_views_split(video_st, settings, core_dims,
             data && render_frame && !redraw);
@@ -7511,9 +7571,7 @@ void video_driver_publish_vp_params(void)
    {
       unsigned twinpad_w = 0;
       unsigned twinpad_h = 0;
-      if (     !video_driver_is_hw_context()
-            && !video_driver_cached_frame_is_hw_render()
-            && video_st->av_info.geometry.base_width
+      if (     video_st->av_info.geometry.base_width
             && video_st->av_info.geometry.base_height
             && twinpad_host_top_rect(
                video_st->av_info.geometry.base_width,
@@ -11823,10 +11881,11 @@ VIDEO_NOINLINE static void video_driver_frame_statistics(
 }
 
 #ifdef HAVE_TWINPAD
-/* Readback del viewport para cores con render por GPU (Citra y similares):
- * el cuadro del core es un FBO, no píxeles de CPU, así que se lee por la misma
- * vía que usa la grabación. Llega un frame tarde y en el tamaño del viewport,
- * que conserva la proporción del cuadro del core. */
+/* Readback para cores con render por GPU (Citra/Azahar y similares):
+ * el cuadro del core es un FBO, no píxeles de CPU. Si el driver expone
+ * read_hw_frame_bgrx se lee el FBO completo del core; si no, se cae al
+ * viewport presentado. Así el plugin recibe las dos pantallas completas
+ * y puede recortar la inferior aunque el PC muestre solo la superior. */
 static uint8_t *twinpad_hw_pixels;
 static uint8_t *twinpad_hw_rgba;
 static size_t twinpad_hw_bytes;
@@ -11840,7 +11899,8 @@ void video_driver_twinpad_hw_deinit(void)
    twinpad_hw_bytes  = 0;
 }
 
-static void video_driver_twinpad_hw_frame(void)
+static void video_driver_twinpad_hw_frame(unsigned frame_width,
+      unsigned frame_height)
 {
    video_driver_state_t *video_st = &video_driver_st;
    const video_driver_t *vid      = video_st->current_video;
@@ -11852,6 +11912,8 @@ static void video_driver_twinpad_hw_frame(void)
    unsigned y;
    bool bottom_up = false;
    bool ok        = false;
+   bool bgrx      = false;
+   bool full      = false;
 
    if (!vid || !video_st->data || !twinpad_host_connected())
       return;
@@ -11863,10 +11925,19 @@ static void video_driver_twinpad_hw_frame(void)
    if (video_st->thread_wrapper_active)
       return;
 #endif
-   if (!video_driver_get_viewport_info(&vp))
-      return;
-   width  = VIDEO_SCALE_W(vp.dims);
-   height = VIDEO_SCALE_H(vp.dims);
+   if (vid->read_hw_frame_bgrx && frame_width && frame_height)
+   {
+      width  = frame_width;
+      height = frame_height;
+      full   = true;
+   }
+   else
+   {
+      if (!video_driver_get_viewport_info(&vp))
+         return;
+      width  = VIDEO_SCALE_W(vp.dims);
+      height = VIDEO_SCALE_H(vp.dims);
+   }
    if (!width || !height)
       return;
 
@@ -11888,7 +11959,10 @@ static void video_driver_twinpad_hw_frame(void)
       twinpad_hw_bytes  = need;
    }
 
-   if (vid->read_viewport_bgrx)
+   if (full)
+      ok = vid->read_hw_frame_bgrx(video_st->data, twinpad_hw_pixels,
+            width, height, &bottom_up);
+   else if (vid->read_viewport_bgrx)
       ok = vid->read_viewport_bgrx(video_st->data, twinpad_hw_pixels,
             false, &bottom_up);
    else if (vid->read_viewport)
@@ -11897,9 +11971,19 @@ static void video_driver_twinpad_hw_frame(void)
       bottom_up = true;
    }
    if (!ok)
+   {
+      static bool logged;
+      if (!logged)
+      {
+         RARCH_LOG("[Twinpad] hw frame read failed (full=%d %ux%u).\n",
+               full ? 1 : 0, width, height);
+         logged = true;
+      }
       return;
+   }
 
-   if (vid->read_viewport_bgrx)
+   bgrx = full || vid->read_viewport_bgrx != NULL;
+   if (bgrx)
    {
       row = (size_t)width * 4;
       for (y = 0; y < height; y++)
@@ -12790,9 +12874,10 @@ static void video_driver_frame_inst(unsigned slot, const void *data, unsigned wi
 
 #ifdef HAVE_TWINPAD
       /* El core dibujó en la GPU: el cuadro no está en CPU. Se lee el
-       * viewport ya presentado y se le pasa al plugin. */
+       * FBO completo del core (o el viewport si el driver no lo expone)
+       * y se le pasa al plugin. */
       if (data == RETRO_HW_FRAME_BUFFER_VALID)
-         video_driver_twinpad_hw_frame();
+         video_driver_twinpad_hw_frame(VIDEO_SCALE_W(dims), VIDEO_SCALE_H(dims));
 #endif
 
       if (convert_lent)

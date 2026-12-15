@@ -1742,6 +1742,13 @@ typedef struct video_driver
 
    /* Software maxima may change within the initial input-scale capacity. */
    bool max_geometry_in_place;
+
+   /* Optional: the current hardware frame, whole, as B,G,R,X rows of
+    * width * 4 bytes, with *bottom_up set to the row order written.
+    * Used when a frontend layer needs the frame before the driver
+    * places it in the viewport. */
+   bool (*read_hw_frame_bgrx)(void *data, uint8_t *buffer,
+         unsigned width, unsigned height, bool *bottom_up);
 } video_driver_t;
 
 #ifdef HAVE_OPENXR
@@ -2275,6 +2282,13 @@ typedef struct
    /* Split Frame Into Screens' map for a core without one, from its
     * last frame */
    video_views_map_t views_split;
+#ifdef HAVE_TWINPAD
+   /* Top-screen-only map for Twinpad layout on hardware frames */
+   video_views_map_t views_twinpad;
+   unsigned views_twinpad_core;
+   bool views_twinpad_valid;
+   bool views_twinpad_on;
+#endif
    video_views_map_t views_core;
    video_views_map_t views_frame;
    video_views_layout_t views_layout;
