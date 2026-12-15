@@ -8,8 +8,16 @@ repo Twinpad); no cambia el wire.
 
 El layout **Twinpad** no es una variable de entorno: es una opción de
 `Settings > Video > Game Screens > Screen Layout` (`Twinpad`), o
-`video_screen_layout = "3"` en `retroarch.cfg`. Sin esa opción, todos los
-layouts del core se duplican en PC y teléfono.
+`video_screen_layout = "3"` en `retroarch.cfg`. La opción es global: aparece
+igual con cores de DS y de 3DS (por ejemplo Azahar) y no depende del core. Sin
+esa opción, todos los layouts del core se duplican en PC y teléfono.
+
+CR-201: con el plugin cargado, el host la cambia sola según la conexión con el
+Servidor: al conectar pone `Screen Layout = Twinpad` y al desconectar lo
+devuelve al valor por defecto `Vertical` (`video_screen_layout = 0`). El cambio
+se registra como `[Twinpad] Screen Layout auto -> Twinpad.` o
+`[Twinpad] Screen Layout auto -> Vertical (default).` y no bloquea cambios
+manuales posteriores hasta la próxima transición de conexión.
 
 ## Por qué es una biblioteca aparte
 
@@ -49,17 +57,27 @@ framebuffer y libretro no tiene una API de segunda pantalla, así que en este
 layout el host **recorta** las dos vistas:
 
 - layout apilado (alto ≥ 1,15 × ancho, p. ej. 256×384 o 400×480): el PC ve la
-  mitad superior y el teléfono la inferior;
+  mitad superior y el teléfono la inferior; en 3DS (relación 5:6, p. ej.
+  400×480 o el viewport escalado 900×1080) la inferior mide 320/400 del ancho
+  y va centrada (`x=0.1, w=0.8`), no se estira a todo el ancho;
 - layout lado a lado (ancho ≥ 2 × alto, p. ej. 512×192 o 720×240): el PC ve la
-  mitad izquierda y el teléfono la derecha;
+  mitad izquierda y el teléfono la derecha; en 3DS (relación 3:1, p. ej.
+  720×240) la superior ocupa 400/720 (5/9) y la inferior 320/720 (4/9);
 - una sola pantalla (4:3, 16:9…): las dos pantallas ven el cuadro completo.
+
+DS mantiene las mitades completas de siempre. El recorte del táctil usa el
+mismo rectángulo que la pantalla inferior.
 
 El viewport del PC se recalcula con el aspecto de esa mitad (4:3 en los
 layouts de DS), así que la pantalla superior no sale estirada. El recorte del
-PC se aplica a cuadros de software y no depende de que el plugin esté cargado:
-si falta la biblioteca, el host recorta igualmente. Con render por GPU el PC
-sigue mostrando el cuadro completo y el teléfono recibe igualmente la mitad
-inferior.
+PC no depende de que el plugin esté cargado: si falta la biblioteca, el host
+recorta igualmente. Con render por GPU (CR-202) y cuadros de hardware, el host
+crea un mapa de vistas con una sola vista (la pantalla superior) para que el
+PC muestre solo esa mitad, aunque el core haya dibujado las dos pantallas en
+su FBO. El plugin recibe el FBO completo del core mediante el callback
+opcional `read_hw_frame_bgrx` del driver (`glcore` lee `hw_render_fbo` en BGRX)
+y recorta la pantalla inferior para el teléfono; si el driver no expone ese
+callback, se usa el viewport presentado como respaldo.
 
 `TWINPAD_SCREEN=top|bottom|left|right|full` fija el recorte del teléfono a mano
 y tiene precedencia sobre el layout. El táctil del teléfono se mapea al puntero
@@ -74,6 +92,12 @@ s16le mono: `open_mic` fija la tasa, `set_mic_state(true)` publica
 desde 32 kHz. Sin demanda no se envía `on` ni se consume la cola. El micrófono
 queda **experimental** hasta probarlo con un core y un teléfono reales.
 
+Con el plugin cargado, el host acepta además `set_sensor_state` de
+acelerómetro/giroscopio (`ENABLE`/`DISABLE`) aunque el driver nativo de
+sensores no exista (CR-200). El core debe pedir
+`RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE` y tener activo `Input → Sensors`; las
+muestras salen de `get_sensor_input` con la inercia del teléfono (CR-197).
+
 **El core debe implementar la interfaz.** melonDS DS la usa; DeSmuME y
 DeSmuME 2015 solo ofrecen ruido interno/aleatorio, no leen un micrófono físico
 y no llaman a `GET_MICROPHONE_INTERFACE`, así que el teléfono no puede
@@ -84,6 +108,40 @@ Microphone` y `Microphone Button Mode = Always` (o mantén pulsado el botón
 «Microphone»). El valor por defecto de ese botón es `Hold`: el core abre el
 micrófono, pero no llama a `set_mic_state(true)` ni pide muestras hasta que se
 pulsa, así que el juego recibe silencio.
+
+## NFC (Amiibo)
+
+El manifiesto del Servidor declara `amiibo_tag` para RetroArch y Android abre
+el lector NFC con «cemu» o «retroarch» seleccionado, siempre que el ajuste
+«Activar envío NFC» esté activo (CR-200). El plugin consume `take_nfc` y deja
+el volcado NTAG215 de 540 B (los primeros 532 B del SDK y 8 B de contraseña a
+cero) en un archivo puente:
+
+- `TWINPAD_NFC_FILE` si está definido;
+- si no, `$XDG_RUNTIME_DIR/twinpad-nfc.bin`;
+- si no, `twinpad-nfc.bin` en el temporal del sistema.
+
+El archivo se escribe de forma atómica y se borra al recibir `present:false`,
+al desconectar o al cerrar. El core de fábrica de Azahar **no tiene interfaz
+NFC de libretro**: para que el juego 3DS monte el tag hay que compilarlo con
+[`patches/azahar-nfc.patch`](patches/azahar-nfc.patch) (aplica a Azahar
+`6d60f10`), que sondea el archivo en cada `retro_run` y llama a
+`LoadAmiibo`/`RemoveAmiibo` sobre `nfc:u`:
+
+```bash
+git clone --recurse-submodules https://github.com/azahar-emu/azahar.git azahar
+git -C azahar apply /ruta/a/twinpad/integrations/retroarch/twinpad/patches/azahar-nfc.patch
+cmake -S azahar -B azahar/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DENABLE_LIBRETRO=ON -DENABLE_QT=OFF -DENABLE_LTO=OFF
+cmake --build azahar/build --target azahar_libretro -j
+```
+
+Sustituye `~/.config/retroarch/cores/azahar_libretro.so` por
+`azahar/build/bin/Release/azahar_libretro.so` (guarda una copia del original).
+Con GCC 16, `externals/teakra/src/jit_x64.h` puede fallar por `CHAR_BIT` no
+declarado; añade `#include <climits>` antes de compilar si aparece ese error.
+Sin el parche, el plugin escribe el puente pero el juego sigue esperando el
+tag; no se corta la sesión.
 
 ## Compilar
 
@@ -126,6 +184,7 @@ Variables:
 | `TWINPAD=0` | desactiva el host sin quitar la biblioteca |
 | `TWINPAD_LAYOUT` | override de desarrollo: `twinpad` activa el layout sin tocar `Screen Layout` |
 | `TWINPAD_SCREEN` | recorte explícito de la Segunda pantalla (ver arriba) |
+| `TWINPAD_NFC_FILE` | ruta explícita del puente NFC (debe coincidir con la que lee el core Azahar parcheado) |
 
 El `game_id` anunciado es `retroarch` y el anuncio sale por el canal primario
 (`127.0.0.1:8421`), igual que Cemu, Dusklight y Eden Duo.
@@ -164,6 +223,21 @@ Para el giro, el primer eje que pida el core deja la línea:
 [Twinpad] sensor interface in use (port 0).
 ```
 
+Para el recorte con render GPU, el primer cuadro deja:
+
+```
+[Twinpad] PC view 400x240 of 400x480.
+[Twinpad] phone frame on (400x480).
+```
+
+Para el NFC, el core Azahar parcheado registra (con `--verbose`):
+
+```
+[libretro INFO] ... Service.NFC ... Twinpad NFC tag detected
+[libretro INFO] ... Service.NFC ... Twinpad NFC tag mounted
+[libretro INFO] ... Service.NFC ... Twinpad NFC tag removed
+```
+
 `waiting` significa que el plugin está cargado pero no hay teléfono conectado al
 Servidor; el PC sigue recortando si el layout es Twinpad. Si no aparece ninguna
 línea `plugin loaded`, el host no encontró la biblioteca y el teléfono no puede
@@ -171,10 +245,12 @@ recibir imagen.
 
 ## Límites de esta primera versión
 
-- Con render por GPU (Citra y similares) el cuadro se lee del viewport ya
-  presentado, así que llega **un frame tarde**, en el tamaño del viewport y con
-  lo que se ve en pantalla: shaders y menú incluidos. Con render por software se
-  usa el framebuffer del core, sin ese retardo.
+- Con render por GPU (Citra/Azahar y similares) el cuadro se lee del FBO del
+  core (`hw_render_fbo`) con `read_hw_frame_bgrx` de `glcore`, en el tamaño
+  completo del cuadro del core (p. ej. 400×480 en Azahar 3DS), antes de que el
+  driver lo recorte al PC. Así el PC ve solo la vista superior y el plugin
+  recibe las dos pantallas para recortar la inferior del teléfono. Con render
+  por software se usa el framebuffer del core.
 - El readback síncrono se salta con vídeo en hilo (`video_threaded`), porque el
   contexto pertenece al hilo de vídeo.
 - El puntero va normalizado a lo que muestra el teléfono: el cuadro completo en
@@ -199,3 +275,6 @@ recibir imagen.
   hosts y aquí no hay aún consumidor.
 - El micrófono depende de que el core use la interfaz de libretro; no sustituye
   al driver de micrófono de RetroArch ni activa `microphone_enable`.
+- El NFC en 3DS depende del core Azahar parcheado; el de fábrica no expone
+  interfaz NFC a libretro. El montaje real con un Amiibo físico y un juego que
+  busque NFC no se probó todavía.
