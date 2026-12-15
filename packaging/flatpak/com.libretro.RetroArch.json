@@ -1,5 +1,5 @@
 {
-  "app-id": "com.libretro.RetroArch.Twinpad",
+  "app-id": "com.libretro.RetroArch",
   "runtime": "org.kde.Platform",
   "runtime-version": "6.11",
   "sdk": "org.kde.Sdk",

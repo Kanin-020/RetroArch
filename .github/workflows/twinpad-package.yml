@@ -140,9 +140,9 @@ jobs:
           flatpak-builder --user --force-clean --install-deps-from=flathub \
             --repo=repo --default-branch=stable \
             build-flatpak \
-            packaging/flatpak/com.libretro.RetroArch.Twinpad.json
+            packaging/flatpak/com.libretro.RetroArch.json
           flatpak build-bundle repo "$OUTPUT_FLATPAK" \
-            com.libretro.RetroArch.Twinpad stable
+            com.libretro.RetroArch stable
 
       - name: Upload flatpak
         uses: actions/upload-artifact@v4
