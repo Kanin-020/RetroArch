@@ -99,9 +99,15 @@ static int twinpad_layout_top_rect(unsigned width, unsigned height,
    if (     (unsigned long long)width * 100ull
          >= (unsigned long long)height * 200ull)
    {
+      /* 3DS lado a lado (720x240): la superior ocupa 400/720 del ancho; DS
+       * (512x192) reparte por mitades. */
+      unsigned top_w = ((unsigned long long)width * 100ull
+            >= (unsigned long long)height * 283ull)
+         ? (unsigned)(((unsigned long long)width * 5ull + 4ull) / 9ull)
+         : (width + 1) / 2;
       *x = 0;
       *y = 0;
-      *w = (width + 1) / 2;
+      *w = top_w;
       *h = height;
       return *w ? 1 : 0;
    }
@@ -443,6 +449,11 @@ int twinpad_host_microphone_interface(struct retro_microphone_interface *interfa
       logged = 1;
    }
    return 1;
+}
+
+int twinpad_host_sensor_available(void)
+{
+   return s_loaded && s_sensor != NULL;
 }
 
 int twinpad_host_sensor(unsigned port, unsigned id, float *value)

@@ -1,5 +1,6 @@
 #include "api.h"
 
+#include "Channels/TwinpadNfc.h"
 #include "Channels/TwinpadPad.h"
 #include "Channels/TwinpadScreen.h"
 
@@ -11,6 +12,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <vector>
 
 // Punto de entrada del plugin. El pegamento de RetroArch no enlaza contra este
@@ -27,6 +29,8 @@ std::atomic<bool> sStarted{false};
 std::mutex sLifecycleMutex;
 std::atomic<unsigned> sFrameWidth{0};
 std::atomic<unsigned> sFrameHeight{0};
+std::atomic<bool> sWasConnected{false};
+std::mutex sNfcMutex;
 
 // El core escribe frames desde su hilo de vídeo; el snapshot se lee desde el
 // hilo de input. El cliente ya entrega ambos con su propio candado corto (nunca
@@ -47,6 +51,25 @@ bool layoutEnabled() {
     return sLayout.load(std::memory_order_acquire) || twinpad::twinpadLayoutEnabled();
 }
 
+void clearNfcBridge() {
+    std::lock_guard<std::mutex> lock{sNfcMutex};
+    twinpad::removeNfcBridgeFile(twinpad::nfcBridgePath());
+}
+
+void pollNfc() {
+    if (sClient == nullptr)
+        return;
+    twinpad_nfc_tag tag{};
+    while (twinpad_client_take_nfc(sClient, &tag)) {
+        std::lock_guard<std::mutex> lock{sNfcMutex};
+        const std::string path = twinpad::nfcBridgePath();
+        if (tag.present)
+            twinpad::writeNfcBridgeFile(path, tag);
+        else
+            twinpad::removeNfcBridgeFile(path);
+    }
+}
+
 }  // namespace
 
 extern "C" {
@@ -60,7 +83,13 @@ int twinpad_available(void) {
 }
 
 int twinpad_connected(void) {
-    return sStarted.load(std::memory_order_acquire) && twinpad_client_connected(sClient) != 0 ? 1 : 0;
+    const bool connected =
+        sStarted.load(std::memory_order_acquire) && twinpad_client_connected(sClient) != 0;
+    if (!connected && sWasConnected.exchange(false, std::memory_order_acq_rel))
+        clearNfcBridge();
+    else if (connected)
+        sWasConnected.store(true, std::memory_order_release);
+    return connected ? 1 : 0;
 }
 
 int twinpad_enabled(void) {
@@ -101,6 +130,8 @@ void twinpad_stop(void) {
     std::lock_guard<std::mutex> lock{sLifecycleMutex};
     if (!sStarted.load(std::memory_order_acquire))
         return;
+    clearNfcBridge();
+    sWasConnected.store(false, std::memory_order_release);
     twinpad_client_destroy(sClient);
     sClient = nullptr;
     sStarted.store(false, std::memory_order_release);
@@ -117,6 +148,7 @@ int twinpad_frame(const void* pixels, unsigned width, unsigned height, size_t pi
         twinpad_start(nullptr);
     if (!twinpad_connected())
         return 0;
+    pollNfc();
 
     sFrameWidth.store(width, std::memory_order_relaxed);
     sFrameHeight.store(height, std::memory_order_relaxed);

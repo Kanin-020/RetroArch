@@ -8862,8 +8862,14 @@ static bool input_core_set_sensor_state_inst(unsigned slot,
       if (     RETRO_SENSOR_BASE(action) == RETRO_SENSOR_ACCELEROMETER_ENABLE
             || RETRO_SENSOR_BASE(action) == RETRO_SENSOR_GYROSCOPE_ENABLE)
       {
+#ifdef HAVE_TWINPAD
+         if (!twinpad_host_sensor_available()
+               && !input_set_sensor_state(port, action, rate))
+            return false;
+#else
          if (!input_set_sensor_state(port, action, rate))
             return false;
+#endif
          input_st->core_sub_sensors |= bit;
          return true;
       }
@@ -8888,6 +8894,14 @@ static bool input_core_set_sensor_state_inst(unsigned slot,
       default:
          break;
    }
+
+#ifdef HAVE_TWINPAD
+   /* CR-200: el plugin aporta la inercia del telefono; el driver nativo no
+    * tiene por que aceptar la habilitacion. El core necesita true en
+    * ENABLE para leer los ejes despues. */
+   if (twinpad_host_sensor_available())
+      return true;
+#endif
 
    /* pass through to the driver directly. */
    return input_set_sensor_state(port, action, rate);

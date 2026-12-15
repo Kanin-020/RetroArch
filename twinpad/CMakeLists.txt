@@ -19,6 +19,7 @@ set(TWINPAD_CLIENT_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${TWINPAD_CLIENT_SDK_DIR} ${CMAKE_BINARY_DIR}/twinpad-client-sdk EXCLUDE_FROM_ALL)
 
 set(TWINPAD_SOURCES
+    src/Channels/TwinpadNfc.cpp
     src/Channels/TwinpadPad.cpp
     src/Channels/TwinpadScreen.cpp
     src/TwinpadModule.cpp
@@ -41,6 +42,7 @@ if(TWINPAD_BUILD_TESTS)
     enable_testing()
     add_executable(twinpad_core_test
         tests/twinpad_core_test.cpp
+        src/Channels/TwinpadNfc.cpp
         src/Channels/TwinpadPad.cpp
         src/Channels/TwinpadScreen.cpp)
     target_include_directories(twinpad_core_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src

@@ -33,6 +33,10 @@ void twinpad_host_frame(const void *data, unsigned width, unsigned height,
  * `mic_request`/`mic_chunk`; 0 si no. */
 int twinpad_host_microphone_interface(struct retro_microphone_interface *interface);
 
+/* CR-197/CR-200: 1 si el plugin puede habilitar los sensores del core aunque
+ * el driver nativo de RetroArch no los soporte. */
+int twinpad_host_sensor_available(void);
+
 /* CR-197: un eje de sensor de libretro (RETRO_SENSOR_*) del teléfono del
  * puerto. Devuelve 1 y escribe `value` si el jugador ya envió inercia; 0 si el
  * plugin no está cargado o no hay muestra. */

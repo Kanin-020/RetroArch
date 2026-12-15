@@ -10,11 +10,14 @@
 //
 // Se compila y ejecuta suelto (sin gtest): ver README §Verificar.
 
+#include "Channels/TwinpadNfc.h"
 #include "Channels/TwinpadPad.h"
 #include "Channels/TwinpadScreen.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <string>
 #include <vector>
 
 namespace {
@@ -157,6 +160,62 @@ void TestScreenRect() {
         "screen: sin layout el PC ve el cuadro entero");
 }
 
+void TestScreenRect3ds() {
+    // CR-200: 3DS apilado (400x480). La táctil mide 320 de 400 y va centrada.
+    const auto stacked = secondScreenRect(400, 480, true);
+    Check(stacked.x == 0.1f && stacked.y == 0.5f && stacked.w == 0.8f && stacked.h == 0.5f,
+        "3ds: apilado -> táctil centrada 80% del ancho");
+    // El viewport escalado que entrega Azahar (900x1080) da el mismo recorte.
+    const auto scaled = secondScreenRect(900, 1080, true);
+    Check(scaled.x == 0.1f && scaled.y == 0.5f && scaled.w == 0.8f && scaled.h == 0.5f,
+        "3ds: viewport escalado 900x1080 -> mismo recorte táctil");
+    const auto top_stacked = topScreenRect(400, 480, true);
+    Check(top_stacked.x == 0.0f && top_stacked.y == 0.0f &&
+          top_stacked.w == 1.0f && top_stacked.h == 0.5f,
+        "3ds: apilado -> superior ocupa todo el ancho y media altura");
+    // 3DS lado a lado (720x240): superior 400/720 y táctil 320/720.
+    const auto side = secondScreenRect(720, 240, true);
+    Check(side.x > 0.555f && side.x < 0.557f && side.y == 0.0f &&
+          side.w > 0.444f && side.w < 0.446f && side.h == 1.0f,
+        "3ds: lado a lado -> táctil 320/720 a la derecha");
+    const auto top_side = topScreenRect(720, 240, true);
+    Check(top_side.x == 0.0f && top_side.y == 0.0f &&
+          top_side.w > 0.555f && top_side.w < 0.557f && top_side.h == 1.0f,
+        "3ds: lado a lado -> superior 400/720 a la izquierda");
+}
+
+void TestNfcBridge() {
+    const char* xdg = std::getenv("XDG_RUNTIME_DIR");
+    const std::string base = (xdg != nullptr && *xdg != '\0') ? xdg : "/tmp";
+    const std::string path = base + "/twinpad-nfc-test.bin";
+    removeNfcBridgeFile(path);
+
+    twinpad_nfc_tag tag{};
+    tag.present = 1;
+    for (unsigned i = 0; i < sizeof(tag.data); ++i)
+        tag.data[i] = static_cast<unsigned char>(i * 7u + 3u);
+    Check(writeNfcBridgeFile(path, tag), "nfc: escribe el volcado");
+    std::FILE* file = std::fopen(path.c_str(), "rb");
+    unsigned char dump[540] = {};
+    const bool read = file != nullptr && std::fread(dump, 1, sizeof(dump), file) == sizeof(dump);
+    if (file != nullptr)
+        std::fclose(file);
+    Check(read, "nfc: el puente tiene 540 bytes");
+    Check(std::memcmp(dump, tag.data, sizeof(tag.data)) == 0,
+        "nfc: primeros 532 bytes intactos");
+    bool tail_zero = true;
+    for (unsigned i = sizeof(tag.data); i < sizeof(dump); ++i)
+        tail_zero = tail_zero && dump[i] == 0;
+    Check(tail_zero, "nfc: contraseña de 8 bytes a cero");
+
+    tag.present = 0;
+    Check(writeNfcBridgeFile(path, tag), "nfc: present=false borra el puente");
+    file = std::fopen(path.c_str(), "rb");
+    Check(file == nullptr, "nfc: el archivo ya no existe tras retirar");
+    if (file != nullptr)
+        std::fclose(file);
+}
+
 void TestCropXrgb() {
     // 2x2 XRGB8888 (B,G,R,X en memoria). El recorte inferior derecho deja la
     // segunda fila y la segunda columna.
@@ -195,6 +254,8 @@ int main() {
     TestPadMap();
     TestSensor();
     TestScreenRect();
+    TestScreenRect3ds();
+    TestNfcBridge();
     TestCropXrgb();
     TestCropRgb565();
     if (sFailures != 0) {

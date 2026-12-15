@@ -50,6 +50,25 @@ unsigned roundFraction(float fraction, unsigned extent) {
     return static_cast<unsigned>(value);
 }
 
+// CR-200: el viewport del core puede venir escalado (900x1080 para el 3DS
+// apilado). La relacion de aspecto distingue 3DS (5:6 apilado, 3:1 lado a
+// lado) de DS (2:3 apilado, 8:3 lado a lado).
+bool looks3dsStacked(unsigned width, unsigned height) {
+    if (width == 0)
+        return false;
+    const unsigned long long h = static_cast<unsigned long long>(height) * 100u;
+    const unsigned long long w = static_cast<unsigned long long>(width) * 100u;
+    return h >= w * 115u / 100u && h < w * 135u / 100u;
+}
+
+bool looks3dsSide(unsigned width, unsigned height) {
+    if (height == 0)
+        return false;
+    const unsigned long long w = static_cast<unsigned long long>(width) * 100u;
+    const unsigned long long h = static_cast<unsigned long long>(height) * 100u;
+    return w >= h * 283u / 100u && w < h * 320u / 100u;
+}
+
 inline uint8_t scale5(unsigned value) {
     return static_cast<uint8_t>((value * 255u + 15u) / 31u);
 }
@@ -75,10 +94,12 @@ ScreenRect topScreenRect(unsigned width, unsigned height, bool twinpad_layout) {
     if (static_cast<unsigned long long>(height) * 100u >=
         static_cast<unsigned long long>(width) * 115u)
         return ScreenRect{0.0f, 0.0f, 1.0f, 0.5f};
-    // Lado a lado (DS 512x192, 3DS 720x240): la superior es la de la izquierda.
+    // Lado a lado (DS 512x192, 3DS 720x240): la superior es la de la
+    // izquierda. En 3DS ocupa 400/720 del ancho, con la inferior 320/720.
     if (static_cast<unsigned long long>(width) * 100u >=
         static_cast<unsigned long long>(height) * 200u)
-        return ScreenRect{0.0f, 0.0f, 0.5f, 1.0f};
+        return looks3dsSide(width, height) ? ScreenRect{0.0f, 0.0f, 5.0f / 9.0f, 1.0f}
+                                            : ScreenRect{0.0f, 0.0f, 0.5f, 1.0f};
     // Una sola pantalla: no hay nada que recortar.
     return rect;
 }
@@ -92,14 +113,18 @@ ScreenRect secondScreenRect(unsigned width, unsigned height, bool twinpad_layout
     // Sin el layout Twinpad no se recorta: el teléfono ve lo mismo que el PC.
     if (!twinpad_layout)
         return rect;
-    // Apilado (DS 256x384, 3DS 400x480): la táctil es la de abajo.
+    // Apilado (DS 256x384, 3DS 400x480): la táctil es la de abajo. En 3DS
+    // mide 320 de los 400 de ancho y queda centrada.
     if (static_cast<unsigned long long>(height) * 100u >=
         static_cast<unsigned long long>(width) * 115u)
-        return ScreenRect{0.0f, 0.5f, 1.0f, 0.5f};
+        return looks3dsStacked(width, height)
+            ? ScreenRect{0.1f, 0.5f, 0.8f, 0.5f}
+            : ScreenRect{0.0f, 0.5f, 1.0f, 0.5f};
     // Lado a lado (DS 512x192, 3DS 720x240): la táctil es la de la derecha.
     if (static_cast<unsigned long long>(width) * 100u >=
         static_cast<unsigned long long>(height) * 200u)
-        return ScreenRect{0.5f, 0.0f, 0.5f, 1.0f};
+        return looks3dsSide(width, height) ? ScreenRect{5.0f / 9.0f, 0.0f, 4.0f / 9.0f, 1.0f}
+                                            : ScreenRect{0.5f, 0.0f, 0.5f, 1.0f};
     // Una sola pantalla: no hay nada que recortar.
     return rect;
 }

@@ -1,0 +1,159 @@
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index ccf6f59..5f31c8d 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -9,6 +9,8 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
++#include <string>
+ 
+ #ifdef ENABLE_OPENGL
+ #include "glad/glad.h"
+@@ -39,6 +41,7 @@
+ #endif
+ #include "common/file_util.h"
+ #include "common/logging/backend.h"
++#include "common/logging/log.h"
+ #include "common/logging/filter.h"
+ #include "common/settings.h"
+ #include "common/string_util.h"
+@@ -48,6 +51,8 @@
+ #include "core/hle/kernel/kernel.h"
+ #include "core/hle/kernel/memory.h"
+ #include "core/hle/kernel/process.h"
++#include "core/hle/service/nfc/nfc.h"
++#include "core/hle/service/sm/sm.h"
+ #include "core/loader/loader.h"
+ #include "core/memory.h"
+ 
+@@ -68,6 +73,11 @@ public:
+ 
+ CitraLibRetro* emu_instance;
+ 
++static std::shared_ptr<Service::NFC::Module::Interface> s_twinpad_nfc_service;
++static bool s_twinpad_nfc_has_last = false;
++static unsigned char s_twinpad_nfc_last[540]{};
++
++
+ void retro_init() {
+     emu_instance = new CitraLibRetro();
+     Common::Log::LibRetroStart(LibRetro::GetLoggingBackend());
+@@ -91,6 +101,8 @@ void retro_init() {
+ }
+ 
+ void retro_deinit() {
++    s_twinpad_nfc_service.reset();
++    s_twinpad_nfc_has_last = false;
+     LOG_DEBUG(Frontend, "Shutting down core...");
+     if (Core::System::GetInstance().IsPoweredOn()) {
+         Core::System::GetInstance().Shutdown();
+@@ -212,6 +224,80 @@ static void UpdateSettings() {
+     Core::System::GetInstance().ApplySettings();
+ }
+ 
++// CR-200 (Twinpad): Azahar libretro no tiene interfaz NFC. El plugin de
++// Twinpad deja el volcado NTAG215 en un archivo local y aqui se monta en el
++// HLE `nfc:u`; al desaparecer el archivo se desmonta.
++static std::string GetTwinpadNfcBridgePath() {
++    const char* override_path = std::getenv("TWINPAD_NFC_FILE");
++    if (override_path != nullptr && *override_path != '\0')
++        return override_path;
++#ifdef _WIN32
++    const char* tmp = std::getenv("TEMP");
++    if (tmp == nullptr || *tmp == '\0')
++        tmp = std::getenv("TMP");
++    if (tmp == nullptr || *tmp == '\0')
++        tmp = ".";
++    return std::string(tmp) + "\\twinpad-nfc.bin";
++#else
++    const char* xdg = std::getenv("XDG_RUNTIME_DIR");
++    if (xdg != nullptr && *xdg != '\0')
++        return std::string(xdg) + "/twinpad-nfc.bin";
++    const char* tmp = std::getenv("TMPDIR");
++    if (tmp == nullptr || *tmp == '\0')
++        tmp = "/tmp";
++    return std::string(tmp) + "/twinpad-nfc.bin";
++#endif
++}
++
++static void PollTwinpadNfcBridge() {
++    auto& system = Core::System::GetInstance();
++    const std::string path = GetTwinpadNfcBridgePath();
++    unsigned char data[540]{};
++    bool present = false;
++    if (std::FILE* file = std::fopen(path.c_str(), "rb")) {
++        present = std::fread(data, 1, sizeof(data), file) == sizeof(data);
++        std::fclose(file);
++    }
++
++    if (!present && !s_twinpad_nfc_has_last)
++        return;
++
++    if (!s_twinpad_nfc_service) {
++        s_twinpad_nfc_service =
++            system.ServiceManager().GetService<Service::NFC::Module::Interface>("nfc:u");
++        if (!s_twinpad_nfc_service)
++            return;
++    }
++    auto nfc = s_twinpad_nfc_service;
++
++    if (!present) {
++        std::scoped_lock lock{system.Kernel().GetHLELock()};
++        if (nfc->IsTagActive())
++            nfc->RemoveAmiibo();
++        s_twinpad_nfc_has_last = false;
++        LOG_INFO(Service_NFC, "Twinpad NFC tag removed");
++        return;
++    }
++
++    if (!s_twinpad_nfc_has_last ||
++        std::memcmp(data, s_twinpad_nfc_last, sizeof(s_twinpad_nfc_last)) != 0) {
++        std::scoped_lock lock{system.Kernel().GetHLELock()};
++        if (nfc->IsTagActive())
++            nfc->RemoveAmiibo();
++        std::memcpy(s_twinpad_nfc_last, data, sizeof(s_twinpad_nfc_last));
++        s_twinpad_nfc_has_last = true;
++        LOG_INFO(Service_NFC, "Twinpad NFC tag detected");
++    }
++
++    {
++        std::scoped_lock lock{system.Kernel().GetHLELock()};
++        if (nfc->IsTagActive() || !nfc->IsSearchingForAmiibos())
++            return;
++        if (nfc->LoadAmiibo(path))
++            LOG_INFO(Service_NFC, "Twinpad NFC tag mounted");
++    }
++}
++
+ /**
+  * libretro callback; Called every game tick.
+  */
+@@ -231,6 +317,8 @@ void retro_run() {
+         emu_instance->emu_window->UpdateLayout();
+     }
+ 
++    PollTwinpadNfcBridge();
++
+     // Poll microphone input from the frontend and buffer it for the emulator
+     // This must be done from the main thread as LibRetro's mic interface is not thread-safe
+     if (auto* mic_input = AudioCore::GetLibRetroInput()) {
+@@ -502,6 +590,8 @@ static void context_destroy() {
+ 
+ void retro_reset() {
+     LOG_DEBUG(Frontend, "retro_reset");
++    s_twinpad_nfc_service.reset();
++    s_twinpad_nfc_has_last = false;
+     Core::System::GetInstance().Shutdown();
+     emu_instance->game_loaded = do_load_game();
+     emu_instance->first_run_loop = true;
+@@ -644,6 +734,8 @@ bool retro_load_game(const struct retro_game_info* info) {
+ 
+ void retro_unload_game() {
+     LOG_DEBUG(Frontend, "Unloading game...");
++    s_twinpad_nfc_service.reset();
++    s_twinpad_nfc_has_last = false;
+     Core::System::GetInstance().Shutdown();
+ }
+ 
