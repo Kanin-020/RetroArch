@@ -67,7 +67,6 @@
           "path": "../..",
           "skip": [
             ".git",
-            "deps",
             "build",
             "twinpad/build",
             "twinpad-sdk",

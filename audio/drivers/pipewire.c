@@ -667,8 +667,10 @@ static void pwire_playback_process_cb(void *data)
 
    /* calculate the total no of bytes to read data from buffer */
    n_bytes = buf->datas[0].maxsize;
+#if PW_CHECK_VERSION(0, 3, 50)
    if (b->requested)
       n_bytes = MIN(b->requested * audio->frame_size, n_bytes);
+#endif
 
    avail = spa_ringbuffer_get_read_index(&audio->ring, &idx);
 
