@@ -19,6 +19,11 @@ se registra como `[Twinpad] Screen Layout auto -> Twinpad.` o
 `[Twinpad] Screen Layout auto -> Vertical (default).` y no bloquea cambios
 manuales posteriores hasta la próxima transición de conexión.
 
+El plugin reporta `video_stage_stats` con la etapa `pixel_convert` de su
+conversión/recorte RGBA y la geometría E/S del frame publicado cada ≤1 s, con
+ventana de 5 s, para que «Métricas avanzadas» del teléfono muestre datos con
+RetroArch (CR-217, SPEC-002 R26/R26a).
+
 ## Por qué es una biblioteca aparte
 
 RetroArch es C89 y su build cubre muchas plataformas; este adaptador es C++17

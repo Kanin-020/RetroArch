@@ -10,6 +10,7 @@
 //
 // Se compila y ejecuta suelto (sin gtest): ver README §Verificar.
 
+#include "Channels/TwinpadMetrics.h"
 #include "Channels/TwinpadNfc.h"
 #include "Channels/TwinpadPad.h"
 #include "Channels/TwinpadScreen.h"
@@ -214,6 +215,39 @@ void TestScreenRect3ds() {
         "3ds: lado a lado -> superior 400/720 a la izquierda");
 }
 
+void TestVideoMetrics() {
+    // TEST-0318 / CR-217: ventana de 5 s con `pixel_convert` de la conversión
+    // del plugin y línea `video_stage_stats` serializada por el SDK.
+    twinpad::VideoMetrics metrics;
+    std::string stages;
+    Check(!metrics.closeWindowIfDue(1000, stages),
+        "metrics: la primera llamada abre la ventana");
+    metrics.recordPixelConvert(1000);
+    metrics.recordPixelConvert(3000);
+    Check(!metrics.closeWindowIfDue(5999, stages), "metrics: antes de 5 s no cierra");
+    Check(metrics.closeWindowIfDue(6000, stages), "metrics: cierra a los 5 s");
+    Check(stages == "{\"stage\":\"pixel_convert\",\"count\":2,\"avg_us\":2,\"max_us\":3}",
+        "metrics: pixel_convert agrega contador, promedio y máximo");
+    const std::string line = twinpad::buildVideoStatsLine(true, 320, 240, 320, 240, stages);
+    Check(line == "{\"type\":\"video_stage_stats\",\"window_ms\":5000,\"hw\":true,"
+                   "\"in_w\":320,\"in_h\":240,\"out_w\":320,\"out_h\":240,"
+                   "\"stages\":[{\"stage\":\"pixel_convert\",\"count\":2,\"avg_us\":2,"
+                   "\"max_us\":3}],\"events\":[]}",
+        "metrics: línea video_stage_stats con geometría y etapas");
+
+    Check(metrics.closeWindowIfDue(11000, stages), "metrics: la siguiente ventana vence");
+    Check(stages.empty(), "metrics: ventana sin frames queda vacía");
+    metrics.recordPixelConvert(7000);
+    Check(!metrics.closeWindowIfDue(11499, stages), "metrics: nueva ventana abierta");
+    Check(metrics.closeWindowIfDue(16000, stages) && stages.find("pixel_convert") != std::string::npos,
+        "metrics: vuelve a agregar tras reiniciar contadores");
+
+    Check(twinpad::hudDetailsDue(1000, 0), "metrics: primer refresco inmediato");
+    Check(!twinpad::hudDetailsDue(1999, 1000), "metrics: no repite antes de 1 s");
+    Check(twinpad::hudDetailsDue(2000, 1000), "metrics: refresco de detalles a 1 s");
+    Check(!twinpad::hudDetailsDue(500, 1000), "metrics: reloj hacia atrás no fuerza envío");
+}
+
 void TestNfcBridge() {
     const char* xdg = std::getenv("XDG_RUNTIME_DIR");
     const std::string base = (xdg != nullptr && *xdg != '\0') ? xdg : "/tmp";
@@ -286,6 +320,7 @@ int main() {
     TestScreenRect();
     TestScreenRectDsSwap();
     TestScreenRect3ds();
+    TestVideoMetrics();
     TestNfcBridge();
     TestCropXrgb();
     TestCropRgb565();

@@ -1,5 +1,6 @@
 #include "api.h"
 
+#include "Channels/TwinpadMetrics.h"
 #include "Channels/TwinpadNfc.h"
 #include "Channels/TwinpadPad.h"
 #include "Channels/TwinpadScreen.h"
@@ -13,6 +14,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Punto de entrada del plugin. El pegamento de RetroArch no enlaza contra este
@@ -31,6 +33,10 @@ std::atomic<unsigned> sFrameWidth{0};
 std::atomic<unsigned> sFrameHeight{0};
 std::atomic<bool> sWasConnected{false};
 std::mutex sNfcMutex;
+std::mutex sMetricsMutex;
+twinpad::VideoMetrics sVideoMetrics;
+std::string sLastWindowStagesJson;
+uint64_t sLastHudStatsMs = 0;
 
 // El core escribe frames desde su hilo de vídeo; el snapshot se lee desde el
 // hilo de input. El cliente ya entrega ambos con su propio candado corto (nunca
@@ -54,6 +60,40 @@ bool layoutEnabled() {
 void clearNfcBridge() {
     std::lock_guard<std::mutex> lock{sNfcMutex};
     twinpad::removeNfcBridgeFile(twinpad::nfcBridgePath());
+}
+
+void resetVideoMetrics() {
+    std::lock_guard<std::mutex> lock{sMetricsMutex};
+    sVideoMetrics.reset();
+    sLastWindowStagesJson.clear();
+    sLastHudStatsMs = 0;
+}
+
+void sendVideoStatsIfDue(unsigned inputWidth, unsigned inputHeight) {
+    if (sClient == nullptr)
+        return;
+    const uint64_t nowMs = twinpad::monotonicMs();
+    std::string stagesJson;
+    bool due = false;
+    {
+        std::lock_guard<std::mutex> lock{sMetricsMutex};
+        std::string closedStages;
+        const bool windowClosed = sVideoMetrics.closeWindowIfDue(nowMs, closedStages);
+        if (windowClosed)
+            sLastWindowStagesJson = std::move(closedStages);
+        if (windowClosed || twinpad::hudDetailsDue(nowMs, sLastHudStatsMs)) {
+            sLastHudStatsMs = nowMs;
+            stagesJson = sLastWindowStagesJson;
+            due = true;
+        }
+    }
+    if (!due)
+        return;
+    const bool hardware = twinpad_client_hardware_encoder_active(sClient) != 0;
+    const std::string line = twinpad::buildVideoStatsLine(hardware, inputWidth, inputHeight,
+        inputWidth, inputHeight, stagesJson);
+    if (!line.empty())
+        twinpad_client_send_line(sClient, line.c_str());
 }
 
 void pollNfc() {
@@ -85,9 +125,10 @@ int twinpad_available(void) {
 int twinpad_connected(void) {
     const bool connected =
         sStarted.load(std::memory_order_acquire) && twinpad_client_connected(sClient) != 0;
-    if (!connected && sWasConnected.exchange(false, std::memory_order_acq_rel))
+    if (!connected && sWasConnected.exchange(false, std::memory_order_acq_rel)) {
         clearNfcBridge();
-    else if (connected)
+        resetVideoMetrics();
+    } else if (connected)
         sWasConnected.store(true, std::memory_order_release);
     return connected ? 1 : 0;
 }
@@ -122,6 +163,7 @@ void twinpad_start(const char* /*core_name*/) {
     }
     if (sClient == nullptr)
         return;
+    resetVideoMetrics();
     twinpad_client_start(sClient);
     sStarted.store(true, std::memory_order_release);
 }
@@ -131,6 +173,7 @@ void twinpad_stop(void) {
     if (!sStarted.load(std::memory_order_acquire))
         return;
     clearNfcBridge();
+    resetVideoMetrics();
     sWasConnected.store(false, std::memory_order_release);
     twinpad_client_destroy(sClient);
     sClient = nullptr;
@@ -157,11 +200,19 @@ int twinpad_frame(const void* pixels, unsigned width, unsigned height, size_t pi
         twinpad::secondScreenRect(width, height, layoutEnabled());
     unsigned crop_w = 0;
     unsigned crop_h = 0;
+    const uint64_t convertStartNs = twinpad::monotonicNs();
     if (!twinpad::cropToRgba(static_cast<const uint8_t*>(pixels), width, height, pitch, pix_fmt,
             rect, sRgba, crop_w, crop_h))
         return 0;
+    const uint64_t convertElapsedNs = twinpad::monotonicNs() - convertStartNs;
+    {
+        std::lock_guard<std::mutex> lock{sMetricsMutex};
+        sVideoMetrics.recordPixelConvert(convertElapsedNs);
+    }
 
-    return twinpad_client_publish_frame(sClient, sRgba.data(), crop_w, crop_h);
+    const int published = twinpad_client_publish_frame(sClient, sRgba.data(), crop_w, crop_h);
+    sendVideoStatsIfDue(crop_w, crop_h);
+    return published;
 }
 
 int twinpad_snapshot(twinpad_state* out) {
