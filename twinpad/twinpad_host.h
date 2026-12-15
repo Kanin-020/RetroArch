@@ -23,9 +23,10 @@ void twinpad_host_layout_sync(void);
  * desconectarse lo devuelve al valor por defecto (Vertical). */
 void twinpad_host_auto_layout(void);
 
-/* Recorte que ve el PC con el layout Twinpad. Devuelve 1 y escribe las
- * dimensiones visibles; 0 si el PC muestra el cuadro entero. */
+/* Recorte que ve el PC con el layout Twinpad. Devuelve 1 y escribe el origen
+ * y las dimensiones visibles; 0 si el PC muestra el cuadro entero. */
 int twinpad_host_top_rect(unsigned width, unsigned height,
+      unsigned *out_x, unsigned *out_y,
       unsigned *out_width, unsigned *out_height);
 
 /* Ofrece el cuadro del core; el plugin recorta la Segunda pantalla. */

@@ -256,7 +256,7 @@ int twinpad_screen_rect(float* x, float* y, float* w, float* h) {
     if (width == 0 || height == 0)
         return 0;
     const twinpad::ScreenRect rect =
-        twinpad::secondScreenRect(width, height, layoutEnabled());
+        twinpad::touchScreenRect(width, height, layoutEnabled());
     *x = rect.x;
     *y = rect.y;
     *w = rect.w;

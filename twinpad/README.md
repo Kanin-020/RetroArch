@@ -37,7 +37,7 @@ engancha en estos sitios:
 | Sitio | Qué hace |
 |---|---|
 | `runloop.c` (por cuadro) | lee el cuadro cacheado con `video_driver_cached_frame_read()` y lo ofrece al plugin, que publica el cuadro completo o el recorte del layout Twinpad |
-| `gfx/video_driver.c` (por cuadro SW) | entrega al driver solo la pantalla superior cuando el ajuste Twinpad está activo; el plugin ya leyó el cuadro completo del cache |
+| `gfx/video_driver.c` (por cuadro SW) | entrega al driver solo la pantalla que le toca al PC (la superior, o la inferior en el segundo layout de DS) cuando el ajuste Twinpad está activo; el plugin ya leyó el cuadro completo del cache |
 | `gfx/video_driver.c` (por cuadro HW) | si el core dibuja en GPU, lee el viewport presentado (`read_viewport_bgrx`/`read_viewport`, la misma vía que la grabación) y lo ofrece al plugin |
 | `input/input_driver.c` (`input_state_internal`) | mezcla botones, sticks y puntero del teléfono en el puerto del jugador |
 | `input/input_driver.c` (`input_core_get_sensor_state_inst`) | entrega la inercia del teléfono al `get_sensor_input` del core (CR-197) |
@@ -51,8 +51,9 @@ core (`top/bottom`, `left/right`, `top only`…) se ven igual en las dos
 pantallas.
 
 El layout **Twinpad** (opción `Twinpad` de `Screen Layout`) es el único que
-reparte las pantallas: la superior se muestra **solo** en el PC y la inferior
-**solo** en el teléfono. DS y 3DS dibujan las dos pantallas en un solo
+reparte las pantallas: por defecto la superior se muestra **solo** en el PC y
+la inferior **solo** en el teléfono; el segundo layout de DS lado a lado las
+intercambia (CR-208). DS y 3DS dibujan las dos pantallas en un solo
 framebuffer y libretro no tiene una API de segunda pantalla, así que en este
 layout el host **recorta** las dos vistas:
 
@@ -60,24 +61,32 @@ layout el host **recorta** las dos vistas:
   mitad superior y el teléfono la inferior; en 3DS (relación 5:6, p. ej.
   400×480 o el viewport escalado 900×1080) la inferior mide 320/400 del ancho
   y va centrada (`x=0.1, w=0.8`), no se estira a todo el ancho;
-- layout lado a lado (ancho ≥ 2 × alto, p. ej. 512×192 o 720×240): el PC ve la
-  mitad izquierda y el teléfono la derecha; en 3DS (relación 3:1, p. ej.
-  720×240) la superior ocupa 400/720 (5/9) y la inferior 320/720 (4/9);
+- layout lado a lado en 3DS (relación 3:1, p. ej. 720×240): el PC ve la
+  mitad izquierda (superior, 400/720) y el teléfono la derecha (inferior,
+  320/720);
+- segundo layout de DS lado a lado (relación 2:1..2,83:1, p. ej. 512×192 de
+  `Left/Right` en melonDS DS, CR-208): el reparto se invierte; el teléfono ve
+  la mitad izquierda (pantalla superior) y el PC la mitad derecha (pantalla
+  inferior);
 - una sola pantalla (4:3, 16:9…): las dos pantallas ven el cuadro completo.
 
-DS mantiene las mitades completas de siempre. El recorte del táctil usa el
-mismo rectángulo que la pantalla inferior.
+DS mantiene las mitades completas en el layout apilado. En el segundo layout
+lado a lado de DS el táctil del teléfono sigue apuntando a la pantalla táctil
+(mitad derecha del cuadro), aunque el teléfono muestre la superior; en el resto
+de layouts el recorte del táctil usa el mismo rectángulo que la pantalla
+inferior.
 
 El viewport del PC se recalcula con el aspecto de esa mitad (4:3 en los
-layouts de DS), así que la pantalla superior no sale estirada. El recorte del
+layouts de DS), así que la pantalla mostrada no sale estirada. El recorte del
 PC no depende de que el plugin esté cargado: si falta la biblioteca, el host
-recorta igualmente. Con render por GPU (CR-202) y cuadros de hardware, el host
-crea un mapa de vistas con una sola vista (la pantalla superior) para que el
-PC muestre solo esa mitad, aunque el core haya dibujado las dos pantallas en
-su FBO. El plugin recibe el FBO completo del core mediante el callback
-opcional `read_hw_frame_bgrx` del driver (`glcore` lee `hw_render_fbo` en BGRX)
-y recorta la pantalla inferior para el teléfono; si el driver no expone ese
-callback, se usa el viewport presentado como respaldo.
+recorta igualmente (con el origen x/y de la mitad que le toca). Con render por GPU (CR-202) y cuadros de hardware, el host
+crea un mapa de vistas con una sola vista (la mitad que le toca al PC: la
+pantalla superior, o la inferior en el segundo layout de DS) para que el PC
+muestre solo esa mitad, aunque el core haya dibujado las dos pantallas en su
+FBO. El plugin recibe el FBO completo del core mediante el callback opcional
+`read_hw_frame_bgrx` del driver (`glcore` lee `hw_render_fbo` en BGRX) y recorta
+la pantalla del teléfono; si el driver no expone ese callback, se usa el
+viewport presentado como respaldo.
 
 `TWINPAD_SCREEN=top|bottom|left|right|full` fija el recorte del teléfono a mano
 y tiene precedencia sobre el layout. El táctil del teléfono se mapea al puntero
@@ -248,15 +257,18 @@ recibir imagen.
 - Con render por GPU (Citra/Azahar y similares) el cuadro se lee del FBO del
   core (`hw_render_fbo`) con `read_hw_frame_bgrx` de `glcore`, en el tamaño
   completo del cuadro del core (p. ej. 400×480 en Azahar 3DS), antes de que el
-  driver lo recorte al PC. Así el PC ve solo la vista superior y el plugin
-  recibe las dos pantallas para recortar la inferior del teléfono. Con render
-  por software se usa el framebuffer del core.
+  driver lo recorte al PC. Así el PC ve solo la mitad que le toca y el plugin
+  recibe las dos pantallas para recortar la del teléfono (en el segundo layout
+  de DS, el PC ve la inferior y el teléfono la superior). Con render por
+  software se usa el framebuffer del core.
 - El readback síncrono se salta con vídeo en hilo (`video_threaded`), porque el
   contexto pertenece al hilo de vídeo.
 - El puntero va normalizado a lo que muestra el teléfono: el cuadro completo en
-  modo duplicado y el recorte inferior/derecho en el layout Twinpad. Si el core
-  dibuja las pantallas con un layout distinto del apilado/lado a lado, hay que
-  fijar `TWINPAD_SCREEN`.
+  modo duplicado y el recorte inferior/derecho en el layout Twinpad. En el
+  segundo layout de DS lado a lado el teléfono muestra la superior pero el toque
+  sigue apuntando a la pantalla táctil (mitad derecha). Si el core dibuja las
+  pantallas con un layout distinto del apilado/lado a lado, hay que fijar
+  `TWINPAD_SCREEN`.
 - El táctil llega al core como `RETRO_DEVICE_POINTER` (absoluto). Los cores DS
   que usan el ratón relativo por defecto no lo leen hasta cambiar su opción de
   puntero:

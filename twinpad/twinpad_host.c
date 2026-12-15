@@ -102,15 +102,21 @@ static int twinpad_layout_top_rect(unsigned width, unsigned height,
    if (     (unsigned long long)width * 100ull
          >= (unsigned long long)height * 200ull)
    {
-      /* 3DS lado a lado (720x240): la superior ocupa 400/720 del ancho; DS
-       * (512x192) reparte por mitades. */
-      unsigned top_w = ((unsigned long long)width * 100ull
+      /* 3DS lado a lado (720x240): la superior ocupa 400/720 del ancho a la
+       * izquierda. DS (512x192) es el segundo layout (CR-208): el PC recibe
+       * la mitad derecha (la inferior) y el teléfono la izquierda. */
+      if ((unsigned long long)width * 100ull
             >= (unsigned long long)height * 283ull)
-         ? (unsigned)(((unsigned long long)width * 5ull + 4ull) / 9ull)
-         : (width + 1) / 2;
-      *x = 0;
+      {
+         *x = 0;
+         *w = (unsigned)(((unsigned long long)width * 5ull + 4ull) / 9ull);
+      }
+      else
+      {
+         *x = (width + 1) / 2;
+         *w = width - *x;
+      }
       *y = 0;
-      *w = top_w;
       *h = height;
       return *w ? 1 : 0;
    }
@@ -341,6 +347,7 @@ void twinpad_host_auto_layout(void)
 }
 
 int twinpad_host_top_rect(unsigned width, unsigned height,
+      unsigned *out_x, unsigned *out_y,
       unsigned *out_width, unsigned *out_height)
 {
    unsigned x = 0;
@@ -348,9 +355,11 @@ int twinpad_host_top_rect(unsigned width, unsigned height,
    unsigned w = 0;
    unsigned h = 0;
 
-   if (   !out_width || !out_height || width == 0 || height == 0
-       || s_forced_off)
+   if (   !out_x || !out_y || !out_width || !out_height
+       || width == 0 || height == 0 || s_forced_off)
       return 0;
+   *out_x      = 0;
+   *out_y      = 0;
    *out_width  = width;
    *out_height = height;
    if (!twinpad_host_layout_enabled())
@@ -359,8 +368,11 @@ int twinpad_host_top_rect(unsigned width, unsigned height,
    {
       twinpad_host_layout_sync();
       if (     s_top_rect(width, height, &x, &y, &w, &h)
-            && x == 0 && y == 0 && w != 0 && h != 0)
+            && x <= width && y <= height
+            && w != 0 && h != 0 && w <= width - x && h <= height - y)
       {
+         *out_x      = x;
+         *out_y      = y;
          *out_width  = w;
          *out_height = h;
          return 1;
@@ -368,6 +380,8 @@ int twinpad_host_top_rect(unsigned width, unsigned height,
    }
    if (!twinpad_layout_top_rect(width, height, &x, &y, &w, &h))
       return 0;
+   *out_x      = x;
+   *out_y      = y;
    *out_width  = w;
    *out_height = h;
    return 1;

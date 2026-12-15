@@ -69,6 +69,17 @@ bool looks3dsSide(unsigned width, unsigned height) {
     return w >= h * 283u / 100u && w < h * 320u / 100u;
 }
 
+// CR-208: melonDS DS dibuja su segundo layout (Left/Right) lado a lado. El
+// layout Twinpad lo interpreta como el reparto invertido: la pantalla superior
+// (mitad izquierda) va al teléfono y la inferior (mitad derecha) al PC.
+bool isDsSideSwap(unsigned width, unsigned height, bool twinpad_layout) {
+    if (!twinpad_layout || width == 0 || height == 0)
+        return false;
+    const unsigned long long w = static_cast<unsigned long long>(width) * 100u;
+    const unsigned long long h = static_cast<unsigned long long>(height) * 100u;
+    return w >= h * 2u && !looks3dsSide(width, height);
+}
+
 inline uint8_t scale5(unsigned value) {
     return static_cast<uint8_t>((value * 255u + 15u) / 31u);
 }
@@ -94,12 +105,15 @@ ScreenRect topScreenRect(unsigned width, unsigned height, bool twinpad_layout) {
     if (static_cast<unsigned long long>(height) * 100u >=
         static_cast<unsigned long long>(width) * 115u)
         return ScreenRect{0.0f, 0.0f, 1.0f, 0.5f};
-    // Lado a lado (DS 512x192, 3DS 720x240): la superior es la de la
-    // izquierda. En 3DS ocupa 400/720 del ancho, con la inferior 320/720.
+    // Lado a lado: en 3DS (720x240) la superior ocupa 400/720 a la izquierda;
+    // en DS (512x192) es el segundo layout y el PC recibe la inferior (derecha).
     if (static_cast<unsigned long long>(width) * 100u >=
         static_cast<unsigned long long>(height) * 200u)
-        return looks3dsSide(width, height) ? ScreenRect{0.0f, 0.0f, 5.0f / 9.0f, 1.0f}
-                                            : ScreenRect{0.0f, 0.0f, 0.5f, 1.0f};
+    {
+        if (looks3dsSide(width, height))
+            return ScreenRect{0.0f, 0.0f, 5.0f / 9.0f, 1.0f};
+        return ScreenRect{0.5f, 0.0f, 0.5f, 1.0f};
+    }
     // Una sola pantalla: no hay nada que recortar.
     return rect;
 }
@@ -120,13 +134,30 @@ ScreenRect secondScreenRect(unsigned width, unsigned height, bool twinpad_layout
         return looks3dsStacked(width, height)
             ? ScreenRect{0.1f, 0.5f, 0.8f, 0.5f}
             : ScreenRect{0.0f, 0.5f, 1.0f, 0.5f};
-    // Lado a lado (DS 512x192, 3DS 720x240): la táctil es la de la derecha.
+    // Lado a lado: en 3DS (720x240) la táctil es 320/720 a la derecha; en DS
+    // (512x192) el segundo layout muestra la superior (izquierda) en el teléfono.
     if (static_cast<unsigned long long>(width) * 100u >=
         static_cast<unsigned long long>(height) * 200u)
-        return looks3dsSide(width, height) ? ScreenRect{5.0f / 9.0f, 0.0f, 4.0f / 9.0f, 1.0f}
-                                            : ScreenRect{0.5f, 0.0f, 0.5f, 1.0f};
+    {
+        if (looks3dsSide(width, height))
+            return ScreenRect{5.0f / 9.0f, 0.0f, 4.0f / 9.0f, 1.0f};
+        return ScreenRect{0.0f, 0.0f, 0.5f, 1.0f};
+    }
     // Una sola pantalla: no hay nada que recortar.
     return rect;
+}
+
+ScreenRect touchScreenRect(unsigned width, unsigned height, bool twinpad_layout) {
+    ScreenRect rect;
+    if (rectFromEnv(rect))
+        return rect;
+    if (width == 0 || height == 0 || !twinpad_layout)
+        return rect;
+    // En el segundo layout de DS lado a lado el teléfono muestra la superior,
+    // pero el toque apunta a la pantalla táctil (mitad derecha del cuadro).
+    if (isDsSideSwap(width, height, twinpad_layout))
+        return ScreenRect{0.5f, 0.0f, 0.5f, 1.0f};
+    return secondScreenRect(width, height, twinpad_layout);
 }
 
 bool cropToRgba(const uint8_t* pixels, unsigned width, unsigned height, size_t pitch,

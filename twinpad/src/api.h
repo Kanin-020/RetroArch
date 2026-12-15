@@ -127,8 +127,9 @@ TWINPAD_API int twinpad_mic_read(int16_t *samples, unsigned count, unsigned rate
 TWINPAD_API int twinpad_screen_rect(float *x, float *y, float *w, float *h);
 
 /* La parte del cuadro que se queda el PC con el layout Twinpad, en píxeles.
- * Devuelve 1 si hay que recortar (x/y son 0 en los layouts soportados) y 0
- * si el PC muestra el cuadro entero. */
+ * Devuelve 1 si hay que recortar (x/y dan el origen del recorte, p. ej. la
+ * mitad derecha en el segundo layout de DS, CR-208) y 0 si el PC muestra el
+ * cuadro entero. */
 TWINPAD_API int twinpad_top_rect(unsigned width, unsigned height,
     unsigned *x, unsigned *y, unsigned *w, unsigned *h);
 

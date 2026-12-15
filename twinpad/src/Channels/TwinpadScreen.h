@@ -11,8 +11,10 @@
 // va al teléfono. DS y 3DS dibujan las dos pantallas en un solo framebuffer,
 // así que allí la Segunda pantalla es un recorte: abajo cuando el layout es
 // apilado (el táctil del DS/3DS es la inferior) y a la derecha cuando es lado a
-// lado. No hay API de segunda pantalla en libretro; la geometría es una
-// convención, sobreescribible con TWINPAD_SCREEN=top|bottom|left|right|full.
+// lado. En DS lado a lado (segundo layout del core) el reparto se invierte:
+// la superior va al teléfono y la inferior al PC (CR-208). No hay API de segunda
+// pantalla en libretro; la geometría es una convención, sobreescribible con
+// TWINPAD_SCREEN=top|bottom|left|right|full.
 namespace twinpad {
 
 struct ScreenRect {
@@ -29,9 +31,16 @@ bool twinpadLayoutEnabled();
 
 ScreenRect secondScreenRect(unsigned width, unsigned height, bool twinpad_layout);
 
+// Rectángulo de la pantalla táctil dentro del cuadro del core, 0..1. Coincide
+// con secondScreenRect salvo en el segundo layout de DS lado a lado (CR-208):
+// el teléfono muestra la pantalla superior, pero el toque sigue apuntando a la
+// pantalla táctil (mitad derecha del cuadro).
+ScreenRect touchScreenRect(unsigned width, unsigned height, bool twinpad_layout);
+
 // La pantalla superior dentro del cuadro del core, 0..1. Con el layout
 // Twinpad es la mitad de arriba en un cuadro apilado, la izquierda en uno
-// lado a lado y el cuadro entero en una pantalla única (o sin layout).
+// lado a lado (derecha en el segundo layout de DS lado a lado, CR-208) y el
+// cuadro entero en una pantalla única (o sin layout).
 ScreenRect topScreenRect(unsigned width, unsigned height, bool twinpad_layout);
 
 // Recorta el rect y convierte el formato del core a RGBA8 empaquetado, de

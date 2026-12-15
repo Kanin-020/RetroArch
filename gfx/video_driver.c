@@ -6440,14 +6440,17 @@ static VIDEO_NOINLINE const video_views_map_t *video_driver_views_split(
 
 #ifdef HAVE_TWINPAD
 /* For a hardware frame with the Twinpad layout: the one view the PC
- * shows, the top screen, in the coordinates of the core's whole frame.
- * Empty when the layout is off or leaves the frame whole. */
+ * shows in the coordinates of the core's whole frame (the top screen;
+ * in the second layout of DS, the bottom screen). Empty when the layout
+ * is off or leaves the frame whole. */
 static VIDEO_NOINLINE const video_views_map_t *video_driver_views_twinpad(
       video_driver_state_t *video_st, const settings_t *settings,
       unsigned core_dims, bool fresh)
 {
    unsigned width  = VIDEO_SCALE_W(core_dims);
    unsigned height = VIDEO_SCALE_H(core_dims);
+   unsigned top_x  = 0;
+   unsigned top_y  = 0;
    unsigned top_w  = 0;
    unsigned top_h  = 0;
    bool on;
@@ -6455,7 +6458,7 @@ static VIDEO_NOINLINE const video_views_map_t *video_driver_views_twinpad(
    if (!fresh)
       return &video_st->views_twinpad;
    on = settings->uints.video_screen_layout == VIDEO_SCREEN_LAYOUT_TWINPAD
-      && twinpad_host_top_rect(width, height, &top_w, &top_h)
+      && twinpad_host_top_rect(width, height, &top_x, &top_y, &top_w, &top_h)
       && top_w && top_h && (top_w != width || top_h != height);
    if (     video_st->views_twinpad_valid
          && video_st->views_twinpad_on   == on
@@ -6465,8 +6468,8 @@ static VIDEO_NOINLINE const video_views_map_t *video_driver_views_twinpad(
    if (on)
    {
       struct retro_video_view *v = &video_st->views_twinpad.views[0];
-      v->x            = 0;
-      v->y            = 0;
+      v->x            = top_x;
+      v->y            = top_y;
       v->width        = top_w;
       v->height       = top_h;
       v->screen       = 0;
@@ -7569,6 +7572,8 @@ void video_driver_publish_vp_params(void)
     * viewport se calcula con el aspecto de ese recorte, no con el del
     * cuadro apilado/lado a lado completo. */
    {
+      unsigned twinpad_x = 0;
+      unsigned twinpad_y = 0;
       unsigned twinpad_w = 0;
       unsigned twinpad_h = 0;
       if (     video_st->av_info.geometry.base_width
@@ -7576,7 +7581,7 @@ void video_driver_publish_vp_params(void)
             && twinpad_host_top_rect(
                video_st->av_info.geometry.base_width,
                video_st->av_info.geometry.base_height,
-               &twinpad_w, &twinpad_h)
+               &twinpad_x, &twinpad_y, &twinpad_w, &twinpad_h)
             && twinpad_h)
          v[3] = video_float_bits((float)twinpad_w / (float)twinpad_h);
    }
@@ -12829,28 +12834,55 @@ static void video_driver_frame_inst(unsigned slot, const void *data, unsigned wi
       }
 #ifdef HAVE_TWINPAD
       /* El plugin ya leyó el cuadro completo (cache); al driver se le
-       * entrega solo la pantalla superior. Apilado: las primeras filas
-       * son la superior, basta con bajar el alto. Lado a lado: las
-       * primeras columnas son la superior, basta con bajar el ancho y
-       * conservar el pitch. */
+       * entrega solo la pantalla que le toca al PC. Apilado: las primeras
+       * filas son la superior, basta con bajar el alto. Lado a lado: se
+       * recorta la mitad que corresponde (en 3DS, las primeras columnas;
+       * en DS, la segunda mitad, CR-208) y se conserva el pitch. */
       if (  data != RETRO_HW_FRAME_BUFFER_VALID
          && !video_driver_cached_frame_is_hw_render())
       {
+         unsigned twinpad_x = 0;
+         unsigned twinpad_y = 0;
          unsigned twinpad_w = 0;
          unsigned twinpad_h = 0;
          static unsigned twinpad_log_w;
          static unsigned twinpad_log_h;
+         static unsigned twinpad_log_x;
+         static unsigned twinpad_log_y;
          if (twinpad_host_top_rect(VIDEO_SCALE_W(dims), VIDEO_SCALE_H(dims),
-               &twinpad_w, &twinpad_h))
+               &twinpad_x, &twinpad_y, &twinpad_w, &twinpad_h))
          {
             if (     twinpad_w != twinpad_log_w
-                  || twinpad_h != twinpad_log_h)
+                  || twinpad_h != twinpad_log_h
+                  || twinpad_x != twinpad_log_x
+                  || twinpad_y != twinpad_log_y)
             {
-               RARCH_LOG("[Twinpad] PC frame %ux%u -> %ux%u.\n",
+               RARCH_LOG("[Twinpad] PC frame %ux%u -> %ux%u at %u,%u.\n",
                      VIDEO_SCALE_W(dims), VIDEO_SCALE_H(dims),
-                     twinpad_w, twinpad_h);
+                     twinpad_w, twinpad_h, twinpad_x, twinpad_y);
                twinpad_log_w = twinpad_w;
                twinpad_log_h = twinpad_h;
+               twinpad_log_x = twinpad_x;
+               twinpad_log_y = twinpad_y;
+            }
+            if (data && (twinpad_x || twinpad_y))
+            {
+               size_t twinpad_bpp = 4;
+               switch (video_driver_pix_fmt)
+               {
+                  case RETRO_PIXEL_FORMAT_RGB565:
+                  case RETRO_PIXEL_FORMAT_0RGB1555:
+                     twinpad_bpp = 2;
+                     break;
+                  case RETRO_PIXEL_FORMAT_SCRGB_RGBA16F:
+                     twinpad_bpp = 8;
+                     break;
+                  default:
+                     break;
+               }
+               data = (const uint8_t*)data
+                  + (size_t)twinpad_y * pitch
+                  + (size_t)twinpad_x * twinpad_bpp;
             }
             dims = VIDEO_SCALE_PACK(twinpad_w, twinpad_h);
          }

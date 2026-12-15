@@ -134,10 +134,11 @@ void TestScreenRect() {
     const auto stacked = secondScreenRect(256, 384, true);
     Check(stacked.x == 0.0f && stacked.y == 0.5f && stacked.w == 1.0f && stacked.h == 0.5f,
         "screen: Twinpad apilado -> mitad inferior");
-    // Layout Twinpad: lado a lado, la táctil es la de la derecha.
+    // Layout Twinpad: DS lado a lado (segundo layout del core, CR-208) el
+    // teléfono recibe la pantalla superior, la mitad izquierda.
     const auto side = secondScreenRect(512, 192, true);
-    Check(side.x == 0.5f && side.y == 0.0f && side.w == 0.5f && side.h == 1.0f,
-        "screen: Twinpad lado a lado -> mitad derecha");
+    Check(side.x == 0.0f && side.y == 0.0f && side.w == 0.5f && side.h == 1.0f,
+        "screen: Twinpad lado a lado -> mitad izquierda para el teléfono");
     // Una sola pantalla no se recorta ni con el layout Twinpad.
     const auto single = secondScreenRect(256, 192, true);
     Check(single.x == 0.0f && single.w == 1.0f && single.h == 1.0f,
@@ -149,15 +150,44 @@ void TestScreenRect() {
           top_stacked.w == 1.0f && top_stacked.h == 0.5f,
         "screen: Twinpad apilado -> mitad superior para el PC");
     const auto top_side = topScreenRect(512, 192, true);
-    Check(top_side.x == 0.0f && top_side.y == 0.0f &&
+    Check(top_side.x == 0.5f && top_side.y == 0.0f &&
           top_side.w == 0.5f && top_side.h == 1.0f,
-        "screen: Twinpad lado a lado -> mitad izquierda para el PC");
+        "screen: Twinpad lado a lado -> mitad derecha para el PC");
     const auto top_single = topScreenRect(256, 192, true);
     Check(top_single.x == 0.0f && top_single.w == 1.0f && top_single.h == 1.0f,
         "screen: Twinpad pantalla única -> cuadro entero para el PC");
     const auto top_off = topScreenRect(256, 384, false);
     Check(top_off.x == 0.0f && top_off.w == 1.0f && top_off.h == 1.0f,
         "screen: sin layout el PC ve el cuadro entero");
+}
+
+void TestScreenRectDsSwap() {
+    // TEST-0311 / CR-208: segundo layout de DS (lado a lado, p. ej. melonDS
+    // 512x192). El PC recibe la inferior (derecha) y el teléfono la superior
+    // (izquierda); el toque sigue apuntando a la pantalla táctil.
+    const auto pc = topScreenRect(512, 192, true);
+    Check(pc.x == 0.5f && pc.y == 0.0f && pc.w == 0.5f && pc.h == 1.0f,
+        "ds swap: PC recibe la mitad derecha (inferior)");
+    const auto phone = secondScreenRect(512, 192, true);
+    Check(phone.x == 0.0f && phone.y == 0.0f && phone.w == 0.5f && phone.h == 1.0f,
+        "ds swap: teléfono recibe la mitad izquierda (superior)");
+    const auto touch = touchScreenRect(512, 192, true);
+    Check(touch.x == 0.5f && touch.y == 0.0f && touch.w == 0.5f && touch.h == 1.0f,
+        "ds swap: el táctil apunta a la pantalla inferior");
+    const auto touch_stacked = touchScreenRect(256, 384, true);
+    Check(touch_stacked.x == 0.0f && touch_stacked.y == 0.5f &&
+          touch_stacked.w == 1.0f && touch_stacked.h == 0.5f,
+        "ds swap: apilado mantiene el táctil abajo");
+    // 3DS lado a lado no se invierte: sigue igual que antes (CR-200).
+    const auto pc3ds = topScreenRect(720, 240, true);
+    Check(pc3ds.x == 0.0f && pc3ds.y == 0.0f &&
+          pc3ds.w > 0.555f && pc3ds.w < 0.557f && pc3ds.h == 1.0f,
+        "ds swap: 3DS lado a lado no se invierte");
+    // Sin layout Twinpad no hay reparto.
+    const auto mirror = secondScreenRect(512, 192, false);
+    Check(mirror.x == 0.0f && mirror.y == 0.0f &&
+          mirror.w == 1.0f && mirror.h == 1.0f,
+        "ds swap: sin layout se duplica el cuadro entero");
 }
 
 void TestScreenRect3ds() {
@@ -254,6 +284,7 @@ int main() {
     TestPadMap();
     TestSensor();
     TestScreenRect();
+    TestScreenRectDsSwap();
     TestScreenRect3ds();
     TestNfcBridge();
     TestCropXrgb();
