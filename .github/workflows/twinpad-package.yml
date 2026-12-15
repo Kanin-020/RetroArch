@@ -109,7 +109,9 @@ jobs:
 
   flatpak:
     name: Flatpak
-    runs-on: ubuntu-22.04
+    # Ubuntu 22.04 ships flatpak-builder < 1.4, which calls the removed
+    # appstream-compose command; 24.04 uses appstreamcli instead.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
