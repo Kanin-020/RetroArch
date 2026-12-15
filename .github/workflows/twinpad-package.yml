@@ -1,5 +1,6 @@
-# Único workflow activo del fork: compila RetroArch con el pegamento de Twinpad
+# Workflow de paquetes del fork: compila RetroArch con el pegamento de Twinpad
 # y su plugin (`libtwinpad.so`), y empaqueta AppImage y Flatpak.
+# También lo llama `pre-release.yml` para publicar una pre-release.
 #
 # Los workflows que venían del upstream están en `.github/workflows-disabled/`:
 # GitHub solo ejecuta lo que está en `.github/workflows/`.
@@ -17,6 +18,14 @@ on:
       client_sdk_ref:
         description: "Ref del repo twinpad cuyo client-sdk se compila"
         required: false
+        default: main
+        type: string
+  workflow_call:
+    inputs:
+      client_sdk_ref:
+        description: "Ref del repo twinpad cuyo client-sdk se compila"
+        required: false
+        type: string
         default: main
 
 permissions:

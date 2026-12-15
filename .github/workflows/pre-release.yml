@@ -1,0 +1,90 @@
+name: Pre-release
+
+# Mismo pipeline que el workflow de paquetes, pero publica una pre-release de
+# GitHub con la versión indicada. La release se marca como pre-release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Pre-release version (for example, 1.0.0 or 1.0.0-rc1)"
+        required: true
+        type: string
+      client_sdk_ref:
+        description: "Ref del repo twinpad cuyo client-sdk se compila"
+        required: false
+        default: main
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Validate version
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+    steps:
+      - name: Parse version
+        id: parse
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
+            echo "Invalid pre-release version: $INPUT_VERSION (expected MAJOR.MINOR[.PATCH] or MAJOR.MINOR[.PATCH]-suffix)" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Build packages
+    needs: validate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/twinpad-package.yml
+    with:
+      client_sdk_ref: ${{ inputs.client_sdk_ref || 'main' }}
+
+  deploy:
+    name: Publish pre-release
+    runs-on: ubuntu-22.04
+    needs: [package, validate]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: upload
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: flatpak
+          path: upload
+
+      - name: Rename artifacts
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          mv upload/Twinpad-RetroArch-x86_64.AppImage \
+            "upload/Twinpad-RetroArch-${VERSION}-x86_64.AppImage"
+          mv upload/Twinpad-RetroArch-x86_64.flatpak \
+            "upload/Twinpad-RetroArch-${VERSION}-x86_64.flatpak"
+
+      - name: Create pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "v${VERSION}" \
+            "upload/Twinpad-RetroArch-${VERSION}-x86_64.AppImage" \
+            "upload/Twinpad-RetroArch-${VERSION}-x86_64.flatpak" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Twinpad RetroArch ${VERSION}" \
+            --notes "Pre-release build of Twinpad RetroArch ${VERSION}."
