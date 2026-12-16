@@ -19,6 +19,11 @@ int twinpad_host_connected(void);
 /* Sincroniza la opción Twinpad de `Screen Layout` con el plugin. */
 void twinpad_host_layout_sync(void);
 
+/* CR-218: informa al plugin si la ventana del host está en primer plano.
+ * Solo en primer plano el táctil del teléfono se consume como táctil de la
+ * integración; el resto de inputs va por el DualSense virtual. */
+void twinpad_host_set_focus(int focused);
+
 /* CR-201: con Twinpad conectado pone `Screen Layout` en Twinpad; al
  * desconectarse lo devuelve al valor por defecto (Vertical). */
 void twinpad_host_auto_layout(void);
@@ -47,7 +52,8 @@ int twinpad_host_sensor_available(void);
  * plugin no está cargado o no hay muestra. */
 int twinpad_host_sensor(unsigned port, unsigned id, float *value);
 
-/* Mezcla el mando del Twinpad del puerto; el táctil solo en el puerto 0. */
+/* CR-218: solo superpone el puntero táctil cuando hay contacto capturado;
+ * el resto de inputs (botones, sticks, gatillos) no se toca. */
 int16_t twinpad_host_input(unsigned port, unsigned device, unsigned idx,
       unsigned id, int16_t result);
 

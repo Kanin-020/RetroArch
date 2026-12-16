@@ -32,6 +32,11 @@ std::mutex sLifecycleMutex;
 std::atomic<unsigned> sFrameWidth{0};
 std::atomic<unsigned> sFrameHeight{0};
 std::atomic<bool> sWasConnected{false};
+// CR-218: el host informa si su ventana está en primer plano; solo entonces
+// el táctil se expone al core y se publica `input_capture` al Servidor.
+std::atomic<bool> sCapture{false};
+// Último `on` publicado: -1 = sin publicar en la conexión actual.
+std::atomic<int> sCaptureSent{-1};
 std::mutex sNfcMutex;
 std::mutex sMetricsMutex;
 twinpad::VideoMetrics sVideoMetrics;
@@ -96,6 +101,20 @@ void sendVideoStatsIfDue(unsigned inputWidth, unsigned inputHeight) {
         twinpad_client_send_line(sClient, line.c_str());
 }
 
+void syncCapture() {
+    std::lock_guard<std::mutex> lock{sLifecycleMutex};
+    if (!sStarted.load(std::memory_order_acquire) || sClient == nullptr ||
+        twinpad_client_connected(sClient) == 0) {
+        sCaptureSent.store(-1, std::memory_order_release);
+        return;
+    }
+    const int on = sCapture.load(std::memory_order_acquire) ? 1 : 0;
+    if (sCaptureSent.load(std::memory_order_acquire) == on)
+        return;
+    if (twinpad_client_send_line(sClient, twinpad::captureLine(on != 0)) != 0)
+        sCaptureSent.store(on, std::memory_order_release);
+}
+
 void pollNfc() {
     if (sClient == nullptr)
         return;
@@ -130,6 +149,7 @@ int twinpad_connected(void) {
         resetVideoMetrics();
     } else if (connected)
         sWasConnected.store(true, std::memory_order_release);
+    syncCapture();
     return connected ? 1 : 0;
 }
 
@@ -147,6 +167,11 @@ void twinpad_set_layout(int enabled) {
     sLayout.store(enabled != 0, std::memory_order_release);
 }
 
+void twinpad_set_capture(int capturing) {
+    sCapture.store(capturing != 0, std::memory_order_release);
+    syncCapture();
+}
+
 void twinpad_start(const char* /*core_name*/) {
     if (!sEnabled.load(std::memory_order_acquire))
         return;
@@ -157,13 +182,16 @@ void twinpad_start(const char* /*core_name*/) {
         twinpad_client_config config{};
         config.game_id = "retroarch";
         config.game_name = "RetroArch";
-        config.capabilities = "\"second_screen\",\"input_consumption\"";
-        config.input_consumption = 1;
+        // CR-218: consume solo el táctil en primer plano; el resto del
+        // reporte lo espeja el Servidor en el DualSense virtual.
+        config.capabilities = "\"second_screen\",\"touch_consumption\"";
+        config.input_consumption = 0;
         sClient = twinpad_client_create(&config);
     }
     if (sClient == nullptr)
         return;
     resetVideoMetrics();
+    sCaptureSent.store(-1, std::memory_order_release);
     twinpad_client_start(sClient);
     sStarted.store(true, std::memory_order_release);
 }
@@ -175,6 +203,7 @@ void twinpad_stop(void) {
     clearNfcBridge();
     resetVideoMetrics();
     sWasConnected.store(false, std::memory_order_release);
+    sCaptureSent.store(-1, std::memory_order_release);
     twinpad_client_destroy(sClient);
     sClient = nullptr;
     sStarted.store(false, std::memory_order_release);
@@ -231,12 +260,9 @@ int twinpad_snapshot_player(unsigned player, twinpad_state* out) {
     }
 
     twinpad::mapInput(report, *out);
-    // CR-174: el táctil compartido es el del jugador 1; los demás no lo llevan.
-    const bool touch = player == 1 && report.touch_pressed != 0;
-    out->has_touch = touch ? 1 : 0;
-    out->touch_x = player == 1 ? static_cast<int>(report.touch_x) : 0;
-    out->touch_y = player == 1 ? static_cast<int>(report.touch_y) : 0;
-    out->touch_pressed = touch ? 1 : 0;
+    // CR-174/CR-218: el táctil compartido es el del jugador 1 y solo se
+    // expone mientras la ventana del host está en primer plano.
+    twinpad::applyTouch(report, sCapture.load(std::memory_order_acquire), player, *out);
     return 1;
 }
 

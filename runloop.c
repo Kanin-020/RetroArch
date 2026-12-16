@@ -8549,6 +8549,13 @@ static enum runloop_state_enum runloop_check_state(
    else
       runloop_st->flags &= ~RUNLOOP_FLAG_FOCUSED;
 
+#ifdef HAVE_TWINPAD
+   /* CR-218: el tactil del telefono solo se captura como tactil de la
+    * integracion con la ventana en primer plano; el resto de inputs va por
+    * el DualSense virtual. */
+   twinpad_host_set_focus(is_focused);
+#endif
+
    /* One read of the output size, shared by the overlay and
     * FULL aspect checks below. */
    output_dims = video_driver_get_output_dims();

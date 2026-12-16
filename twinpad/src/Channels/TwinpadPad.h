@@ -12,6 +12,13 @@ namespace twinpad {
 // botones y sticks. Y+ es abajo, como RETRO_DEVICE_ANALOG.
 void mapInput(const twinpad_input& report, twinpad_state& out);
 
+// CR-218: el táctil solo se expone al core si el host está en primer plano
+// (`capture`) y el reporte es del jugador 1 (el táctil es compartido).
+void applyTouch(const twinpad_input& report, bool capture, unsigned player, twinpad_state& out);
+
+// CR-218: línea NDJSON que informa al Servidor si se captura el táctil.
+const char* captureLine(bool capture);
+
 // CR-197: un eje de la interfaz de sensores de libretro (TWINPAD_SENSOR_*). El
 // wire ya viene en el marco landscape de AndroidDSU (X derecha, Y arriba, Z
 // hacia el usuario; SPEC-004 §4), el mismo de `RETRO_SENSOR_*`, así que solo

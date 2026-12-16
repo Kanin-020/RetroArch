@@ -8,7 +8,7 @@
  * symbols below up by name, so the plugin can be built (and shipped) on its
  * own timeline. Keep this header C89-clean. */
 
-#define TWINPAD_API_VERSION 4
+#define TWINPAD_API_VERSION 5
 
 /* libretro pixel formats, mirrored so the plugin does not include libretro.h. */
 enum {
@@ -75,6 +75,12 @@ TWINPAD_API void twinpad_set_enabled(int enabled);
 /* Layout Twinpad: 1 reparte superior (PC) / inferior (teléfono), 0 duplica.
  * RetroArch lo fija desde la opción Twinpad de `Screen Layout`. */
 TWINPAD_API void twinpad_set_layout(int enabled);
+
+/* CR-218: 1 si la ventana del host está en primer plano. Solo entonces el
+ * táctil del teléfono se ofrece al core y el plugin publica `input_capture`
+ * `on:true`; con 0 el táctil no se consume y el Servidor lo espeja como
+ * touchpad del DualSense virtual. */
+TWINPAD_API void twinpad_set_capture(int capturing);
 
 /* Start/stop the network thread. `core_name` selects the screen profile and
  * may be NULL. */

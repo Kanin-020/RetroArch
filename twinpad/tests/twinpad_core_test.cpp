@@ -119,6 +119,42 @@ void TestSensor() {
     Check(!sensorValue(report, TWINPAD_SENSOR_ACCEL_X, nullptr), "sensor: sin destino");
 }
 
+void TestCapture() {
+    // TEST-0322 / CR-218: el táctil solo se expone al core con captura activa y
+    // jugador 1; los botones siguen mapeados para el resto de la ruta.
+    twinpad_input report{};
+    report.player = 1;
+    report.buttons = TWINPAD_BUTTON_A;
+    report.touch_x = 1234;
+    report.touch_y = 5678;
+    report.touch_pressed = 1;
+
+    twinpad_state out{};
+    mapInput(report, out);
+    applyTouch(report, false, 1, out);
+    Check(out.has_touch == 0 && out.touch_pressed == 0 && out.touch_x == 0 && out.touch_y == 0,
+        "captura: sin primer plano el táctil no se expone");
+    Check((out.buttons & (1u << TWINPAD_BTN_A)) != 0, "captura: los botones siguen mapeados");
+
+    applyTouch(report, true, 1, out);
+    Check(out.has_touch == 1 && out.touch_pressed == 1 && out.touch_x == 1234 &&
+            out.touch_y == 5678,
+        "captura: en primer plano el táctil del jugador 1 se expone");
+
+    applyTouch(report, true, 2, out);
+    Check(out.has_touch == 0 && out.touch_pressed == 0 && out.touch_x == 0 && out.touch_y == 0,
+        "captura: el táctil compartido no se expone a otros jugadores");
+
+    report.touch_pressed = 0;
+    applyTouch(report, true, 1, out);
+    Check(out.has_touch == 0 && out.touch_pressed == 0, "captura: sin contacto no inventa toque");
+
+    Check(std::string(captureLine(true)) == "{\"type\":\"input_capture\",\"on\":true}",
+        "captura: línea on=true");
+    Check(std::string(captureLine(false)) == "{\"type\":\"input_capture\",\"on\":false}",
+        "captura: línea on=false");
+}
+
 void TestScreenRect() {
     // Sin el layout Twinpad el teléfono duplica el cuadro completo del PC,
     // sea cual sea el layout del core.
@@ -317,6 +353,7 @@ void TestCropRgb565() {
 int main() {
     TestPadMap();
     TestSensor();
+    TestCapture();
     TestScreenRect();
     TestScreenRectDsSwap();
     TestScreenRect3ds();

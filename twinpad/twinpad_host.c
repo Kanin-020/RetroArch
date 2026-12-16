@@ -24,6 +24,7 @@ typedef int (*twinpad_connected_t)(void);
 typedef int (*twinpad_enabled_t)(void);
 typedef void (*twinpad_set_enabled_t)(int);
 typedef void (*twinpad_set_layout_t)(int);
+typedef void (*twinpad_set_capture_t)(int);
 typedef int (*twinpad_top_rect_t)(unsigned, unsigned, unsigned *, unsigned *,
       unsigned *, unsigned *);
 typedef void (*twinpad_start_t)(const char *);
@@ -44,6 +45,8 @@ static int s_disabled;
 static int s_forced_off;
 static int s_started;
 static int s_layout = -1;
+/* CR-218: último foco de ventana notificado (1 primer plano, 0 fuera). */
+static int s_focus = -1;
 static int s_frame_ok = -1;
 /* CR-201: último estado de conexión visto por el cambio automático de
  * `Screen Layout` (-1 = todavía sin evaluar). */
@@ -60,6 +63,7 @@ static twinpad_connected_t s_connected;
 static twinpad_enabled_t s_enabled;
 static twinpad_set_enabled_t s_set_enabled;
 static twinpad_set_layout_t s_set_layout;
+static twinpad_set_capture_t s_set_capture;
 static twinpad_top_rect_t s_top_rect;
 static twinpad_start_t s_start;
 static twinpad_stop_t s_stop;
@@ -131,6 +135,7 @@ static void twinpad_host_clear_symbols(void)
    s_enabled      = NULL;
    s_set_enabled  = NULL;
    s_set_layout   = NULL;
+   s_set_capture  = NULL;
    s_top_rect     = NULL;
    s_start        = NULL;
    s_stop         = NULL;
@@ -239,6 +244,7 @@ void twinpad_host_init(void)
    s_enabled     = (twinpad_enabled_t)GetProcAddress(s_handle, "twinpad_enabled");
    s_set_enabled = (twinpad_set_enabled_t)GetProcAddress(s_handle, "twinpad_set_enabled");
    s_set_layout  = (twinpad_set_layout_t)GetProcAddress(s_handle, "twinpad_set_layout");
+   s_set_capture = (twinpad_set_capture_t)GetProcAddress(s_handle, "twinpad_set_capture");
    s_top_rect    = (twinpad_top_rect_t)GetProcAddress(s_handle, "twinpad_top_rect");
    s_start       = (twinpad_start_t)GetProcAddress(s_handle, "twinpad_start");
    s_stop        = (twinpad_stop_t)GetProcAddress(s_handle, "twinpad_stop");
@@ -258,6 +264,7 @@ void twinpad_host_init(void)
    s_enabled     = (twinpad_enabled_t)dlsym(s_handle, "twinpad_enabled");
    s_set_enabled = (twinpad_set_enabled_t)dlsym(s_handle, "twinpad_set_enabled");
    s_set_layout  = (twinpad_set_layout_t)dlsym(s_handle, "twinpad_set_layout");
+   s_set_capture = (twinpad_set_capture_t)dlsym(s_handle, "twinpad_set_capture");
    s_top_rect    = (twinpad_top_rect_t)dlsym(s_handle, "twinpad_top_rect");
    s_start       = (twinpad_start_t)dlsym(s_handle, "twinpad_start");
    s_stop        = (twinpad_stop_t)dlsym(s_handle, "twinpad_stop");
@@ -273,7 +280,7 @@ void twinpad_host_init(void)
 #endif
 
    if (   !s_api_version || !s_available || !s_connected || !s_enabled
-       || !s_set_enabled || !s_set_layout || !s_start || !s_stop
+       || !s_set_enabled || !s_set_layout || !s_set_capture || !s_start || !s_stop
        || !s_frame || !s_snapshot || !s_screen_rect || !s_top_rect
        || !s_mic_open || !s_mic_close || !s_mic_set_state || !s_mic_read
        || !s_sensor
@@ -287,6 +294,8 @@ void twinpad_host_init(void)
 
    s_loaded = 1;
    s_layout = -1;
+   if (s_focus >= 0)
+      s_set_capture(s_focus);
    twinpad_host_layout_sync();
    RARCH_LOG("[Twinpad] plugin loaded; Screen Layout=%u; Twinpad=%d; second screen and phone input enabled.\n",
          config_get_ptr() ? config_get_ptr()->uints.video_screen_layout : 0,
@@ -306,6 +315,16 @@ static int twinpad_host_layout_enabled(void)
    settings_t *settings = config_get_ptr();
    return settings && settings->uints.video_screen_layout
          == VIDEO_SCREEN_LAYOUT_TWINPAD;
+}
+
+void twinpad_host_set_focus(int focused)
+{
+   focused = focused ? 1 : 0;
+   if (focused == s_focus)
+      return;
+   s_focus = focused;
+   if (s_loaded && s_set_capture)
+      s_set_capture(focused);
 }
 
 void twinpad_host_layout_sync(void)
@@ -495,25 +514,17 @@ int twinpad_host_microphone_interface(struct retro_microphone_interface *interfa
 
 int twinpad_host_sensor_available(void)
 {
-   return s_loaded && s_sensor != NULL;
+   /* CR-218: la inercia ya no se captura para el core; el giro del telefono
+    * va por el DualSense virtual como el resto de inputs. */
+   return 0;
 }
 
 int twinpad_host_sensor(unsigned port, unsigned id, float *value)
 {
-   static int logged;
-
-   if (!value || !s_loaded || !s_sensor)
-      return 0;
-   /* CR-197: el core pide el eje con `get_sensor_input`; el teléfono del
-    * puerto (jugador port+1) lo responde mientras haya muestra. */
-   if (!s_sensor(port + 1, id, value))
-      return 0;
-   if (!logged)
-   {
-      RARCH_LOG("[Twinpad] sensor interface in use (port %u).\n", port);
-      logged = 1;
-   }
-   return 1;
+   (void)port;
+   (void)id;
+   (void)value;
+   return 0;
 }
 
 int twinpad_host_connected(void)
@@ -593,8 +604,16 @@ int16_t twinpad_host_input(unsigned port, unsigned device, unsigned idx,
       unsigned id, int16_t result)
 {
    twinpad_state state;
+   unsigned mask = device & RETRO_DEVICE_MASK;
 
    if (!s_loaded)
+      return result;
+   /* CR-218: en el puerto 0 el plugin solo consume el puntero táctil;
+    * botones, sticks, gatillos y giro llegan por el DualSense virtual del SO.
+    * Los jugadores >1 (puertos >0) conservan la inyección directa CR-174. */
+   if (port == 0 && mask != RETRO_DEVICE_POINTER)
+      return result;
+   if (mask == RETRO_DEVICE_POINTER && idx != 0)
       return result;
    /* CR-174: cada puerto lee su Twinpad; sin el símbolo nuevo solo el 1. */
    if (s_snapshot_player)
@@ -609,8 +628,14 @@ int16_t twinpad_host_input(unsigned port, unsigned device, unsigned idx,
    }
    else
       return result;
-
-   switch (device & RETRO_DEVICE_MASK)
+   if (mask == RETRO_DEVICE_POINTER)
+   {
+      /* Sin contacto táctil capturado no se pisa el puntero del SO (cursor). */
+      if (!state.has_touch)
+         return result;
+      return twinpad_host_pointer(&state, id);
+   }
+   switch (mask)
    {
       case RETRO_DEVICE_JOYPAD:
          if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
@@ -633,10 +658,6 @@ int16_t twinpad_host_input(unsigned port, unsigned device, unsigned idx,
             if (id == RETRO_DEVICE_ID_ANALOG_Y)
                return twinpad_host_merge_axis(result, state.right_y);
          }
-         break;
-      case RETRO_DEVICE_POINTER:
-         if (idx == 0)
-            return twinpad_host_pointer(&state, id);
          break;
       default:
          break;

@@ -75,4 +75,17 @@ void mapInput(const twinpad_input& report, twinpad_state& out) {
     out.right_y = axis(report.stick_ry);
 }
 
+void applyTouch(const twinpad_input& report, bool capture, unsigned player, twinpad_state& out) {
+    const bool touch = capture && player == 1 && report.touch_pressed != 0;
+    out.has_touch = touch ? 1 : 0;
+    out.touch_x = touch ? static_cast<int>(report.touch_x) : 0;
+    out.touch_y = touch ? static_cast<int>(report.touch_y) : 0;
+    out.touch_pressed = touch ? 1 : 0;
+}
+
+const char* captureLine(bool capture) {
+    return capture ? "{\"type\":\"input_capture\",\"on\":true}"
+                   : "{\"type\":\"input_capture\",\"on\":false}";
+}
+
 }  // namespace twinpad
