@@ -4,6 +4,16 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace twinpad {
 
 namespace {
@@ -62,10 +72,20 @@ bool writeNfcBridgeFile(const std::string& path, const twinpad_nfc_tag& tag) {
         std::remove(temp_path.c_str());
         return false;
     }
+#ifdef _WIN32
+    // std::rename no reemplaza un archivo existente en Windows; Azahar puede
+    // tener abierto el puente mientras se actualiza el Amiibo.
+    if (!MoveFileExA(temp_path.c_str(), path.c_str(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        std::remove(temp_path.c_str());
+        return false;
+    }
+#else
     if (std::rename(temp_path.c_str(), path.c_str()) != 0) {
         std::remove(temp_path.c_str());
         return false;
     }
+#endif
     return true;
 }
 

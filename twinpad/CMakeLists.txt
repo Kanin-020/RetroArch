@@ -32,11 +32,20 @@ add_library(twinpad SHARED ${TWINPAD_SOURCES})
 target_include_directories(twinpad PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(twinpad PRIVATE twinpad-client Threads::Threads)
-set_target_properties(twinpad PROPERTIES
-    OUTPUT_NAME twinpad
-    PREFIX "lib"
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON)
+if(WIN32)
+    # El pegamento de RetroArch busca twinpad.dll, no libtwinpad.dll.
+    set_target_properties(twinpad PROPERTIES
+        OUTPUT_NAME twinpad
+        PREFIX ""
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+else()
+    set_target_properties(twinpad PROPERTIES
+        OUTPUT_NAME twinpad
+        PREFIX "lib"
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+endif()
 
 option(TWINPAD_BUILD_TESTS "Build the plugin's host test" ON)
 if(TWINPAD_BUILD_TESTS)
