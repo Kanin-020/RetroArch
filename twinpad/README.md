@@ -218,6 +218,30 @@ Variables:
 El `game_id` anunciado es `retroarch` y el anuncio sale por el canal primario
 (`127.0.0.1:8421`), igual que Cemu, Dusklight y Eden Duo.
 
+## Táctil en 3DS (core Citra)
+
+El core `citra_libretro` trae `citra_touch_touchscreen = "disabled"` por
+defecto y solo lee `RETRO_DEVICE_POINTER` cuando está en `enabled`; el ratón
+táctil está activo por defecto y puede competir con el toque del teléfono. Copia
+la plantilla del repo a la carpeta de opciones del core (en Windows, junto al
+ejecutable):
+
+```bash
+mkdir -p config/Citra
+cp twinpad/core-options/Citra/Citra.opt config/Citra/Citra.opt
+```
+
+```ini
+citra_touch_touchscreen = "enabled"
+citra_mouse_touchscreen = "disabled"
+```
+
+En Windows la ruta es
+`integrations/retroarch/pkg/msvc/x64/Release/config/Citra/Citra.opt`. RetroArch
+lee ese archivo como `config/<biblioteca>/<biblioteca>.opt` (CR-231). Sin él,
+el toque del teléfono llega al plugin pero el core Citra lo ignora. Azahar
+trae el táctil activado por defecto.
+
 ## Diagnóstico
 
 Con `--verbose`, el arranque deja estas líneas:

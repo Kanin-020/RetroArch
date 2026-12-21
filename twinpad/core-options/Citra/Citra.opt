@@ -1,0 +1,2 @@
+citra_touch_touchscreen = "enabled"
+citra_mouse_touchscreen = "disabled"
