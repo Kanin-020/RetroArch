@@ -41,7 +41,7 @@ void twinpad_host_frame(const void *data, unsigned width, unsigned height,
 /* CR-175: rellena la interfaz de micrófono de libretro con el micrófono del
  * teléfono. Devuelve 1 si el plugin está cargado y expone el wire de
  * `mic_request`/`mic_chunk`; 0 si no. */
-int twinpad_host_microphone_interface(struct retro_microphone_interface *interface);
+int twinpad_host_microphone_interface(struct retro_microphone_interface *iface);
 
 /* CR-197/CR-200: 1 si el plugin puede habilitar los sensores del core aunque
  * el driver nativo de RetroArch no los soporte. */

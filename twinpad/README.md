@@ -35,6 +35,9 @@ de red. Para no arrastrar nada de eso al core:
   `src/api.h` (C puro);
 - si la biblioteca no está, RetroArch funciona igual: el pegamento no encuentra
   el archivo y no hace nada.
+- en Windows la biblioteca es `twinpad.dll` y se carga con `LoadLibraryA`; el
+  pegamento la busca junto al ejecutable, en `twinpaduild	winpad.dll` o en
+  la búsqueda del cargador.
 
 El pegamento del lado de RetroArch es `twinpad/twinpad_host.c` (C89) y se
 engancha en estos sitios:
@@ -167,7 +170,18 @@ cmake --build twinpad/build -j
 ctest --test-dir twinpad/build --output-on-failure
 ```
 
-El resultado es `twinpad/build/libtwinpad.so` (o `.dylib`/`.dll`).
+El resultado es `twinpad/build/libtwinpad.so` (o `.dylib` en macOS; en Windows
+`twinpad.dll`).
+
+En Windows el SDK necesita OpenH264. Instálalo con vcpkg
+(`vcpkg install openh264:x64-windows`) y configura el plugin con
+`-DOPENH264_ROOT=C:/vcpkg/installed/x64-windows` (o con el triplet
+`x64-windows-static-md`); si usas el triplet dinámico, copia `openh264.dll`
+junto a `twinpad.dll` y `retroarch.exe`. El SDK de integración se encuentra en
+el superrepo Twinpad; fuera de él pasa también
+`-DTWINPAD_CLIENT_SDK_DIR=<ruta>/client-sdk`. El pegamento de RetroArch se
+activa en Windows con `HAVE_TWINPAD = 1` (ya puesto en `Makefile.win` y
+`Makefile.msvc`).
 
 Después RetroArch con el pegamento activado (está desactivado por defecto, como
 el resto de extras):
@@ -181,11 +195,12 @@ make -j
 
 El pegamento busca la biblioteca, por orden:
 
-1. `TWINPAD_PLUGIN=/ruta/libtwinpad.so`;
-2. junto al ejecutable, en `twinpad/build/libtwinpad.so` (o `.dylib`/`.dll`),
-   que es el layout del repo;
-3. `./libtwinpad.so` en el directorio de trabajo;
-4. `libtwinpad.so` por la búsqueda del cargador (`LD_LIBRARY_PATH`, rpath, caché).
+1. `TWINPAD_PLUGIN=/ruta/libtwinpad.so` (o `twinpad.dll`);
+2. junto al ejecutable, en `twinpad/build/libtwinpad.so` (en Windows
+   `twinpaduild	winpad.dll`; en macOS `.dylib`), que es el layout del repo;
+3. `./libtwinpad.so` en el directorio de trabajo (en Windows `twinpad.dll`);
+4. `libtwinpad.so` por la búsqueda del cargador (`LD_LIBRARY_PATH`, rpath, caché);
+   en Windows `LoadLibraryA("twinpad.dll")`.
 
 Así se puede lanzar el `retroarch` del repo desde cualquier directorio sin
 exportar `TWINPAD_PLUGIN`.
@@ -202,6 +217,30 @@ Variables:
 
 El `game_id` anunciado es `retroarch` y el anuncio sale por el canal primario
 (`127.0.0.1:8421`), igual que Cemu, Dusklight y Eden Duo.
+
+## Táctil en 3DS (core Citra)
+
+El core `citra_libretro` trae `citra_touch_touchscreen = "disabled"` por
+defecto y solo lee `RETRO_DEVICE_POINTER` cuando está en `enabled`; el ratón
+táctil está activo por defecto y puede competir con el toque del teléfono. Copia
+la plantilla del repo a la carpeta de opciones del core (en Windows, junto al
+ejecutable):
+
+```bash
+mkdir -p config/Citra
+cp twinpad/core-options/Citra/Citra.opt config/Citra/Citra.opt
+```
+
+```ini
+citra_touch_touchscreen = "enabled"
+citra_mouse_touchscreen = "disabled"
+```
+
+En Windows la ruta es
+`integrations/retroarch/pkg/msvc/x64/Release/config/Citra/Citra.opt`. RetroArch
+lee ese archivo como `config/<biblioteca>/<biblioteca>.opt` (CR-231). Sin él,
+el toque del teléfono llega al plugin pero el core Citra lo ignora. Azahar
+trae el táctil activado por defecto.
 
 ## Diagnóstico
 
