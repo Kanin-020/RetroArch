@@ -5,6 +5,12 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# En Windows MSVC el runtime estático coincide con RetroArch y con el
+# FFmpeg/vpl estático de vcpkg (CR-224).
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 find_package(Threads REQUIRED)
 
 # Wire, transporte, encoder y cola de micrófono: SDK de integración del repo

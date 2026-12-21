@@ -481,11 +481,11 @@ static int twinpad_host_mic_read(retro_microphone_t *microphone,
    return copied < 0 ? -1 : copied;
 }
 
-int twinpad_host_microphone_interface(struct retro_microphone_interface *interface)
+int twinpad_host_microphone_interface(struct retro_microphone_interface *iface)
 {
    static int logged;
 
-   if (!interface || !s_loaded || !s_mic_open || !s_mic_read)
+   if (!iface || !s_loaded || !s_mic_open || !s_mic_read)
    {
       if (!logged)
       {
@@ -496,17 +496,17 @@ int twinpad_host_microphone_interface(struct retro_microphone_interface *interfa
       return 0;
    }
 
-   memset(interface, 0, sizeof(*interface));
-   interface->interface_version = RETRO_MICROPHONE_INTERFACE_VERSION;
-   interface->open_mic          = twinpad_host_mic_open;
-   interface->close_mic         = twinpad_host_mic_close;
-   interface->get_params        = twinpad_host_mic_get_params;
-   interface->set_mic_state     = twinpad_host_mic_set_state;
-   interface->get_mic_state     = twinpad_host_mic_get_state;
-   interface->read_mic          = twinpad_host_mic_read;
+   memset(iface, 0, sizeof(*iface));
+   iface->interface_version = RETRO_MICROPHONE_INTERFACE_VERSION;
+   iface->open_mic          = twinpad_host_mic_open;
+   iface->close_mic         = twinpad_host_mic_close;
+   iface->get_params        = twinpad_host_mic_get_params;
+   iface->set_mic_state     = twinpad_host_mic_set_state;
+   iface->get_mic_state     = twinpad_host_mic_get_state;
+   iface->read_mic          = twinpad_host_mic_read;
    if (!logged)
    {
-      RARCH_LOG("[Twinpad] microphone interface exposed to core.\n");
+      RARCH_LOG("[Twinpad] microphone iface exposed to core.\n");
       logged = 1;
    }
    return 1;
@@ -605,13 +605,20 @@ int16_t twinpad_host_input(unsigned port, unsigned device, unsigned idx,
 {
    twinpad_state state;
    unsigned mask = device & RETRO_DEVICE_MASK;
+   static int direct_input = -1;
 
    if (!s_loaded)
       return result;
+   if (direct_input < 0)
+   {
+      const char *env = getenv("TWINPAD_TEST_DIRECT_INPUT");
+      direct_input = (env && env[0] == '1' && env[1] == '\0') ? 1 : 0;
+   }
    /* CR-218: en el puerto 0 el plugin solo consume el puntero táctil;
     * botones, sticks, gatillos y giro llegan por el DualSense virtual del SO.
-    * Los jugadores >1 (puertos >0) conservan la inyección directa CR-174. */
-   if (port == 0 && mask != RETRO_DEVICE_POINTER)
+    * Los jugadores >1 (puertos >0) conservan la inyección directa CR-174.
+    * TWINPAD_TEST_DIRECT_INPUT=1 permite probar en hosts sin mando virtual. */
+   if (port == 0 && mask != RETRO_DEVICE_POINTER && !direct_input)
       return result;
    if (mask == RETRO_DEVICE_POINTER && idx != 0)
       return result;

@@ -285,9 +285,17 @@ void TestVideoMetrics() {
 }
 
 void TestNfcBridge() {
-    const char* xdg = std::getenv("XDG_RUNTIME_DIR");
-    const std::string base = (xdg != nullptr && *xdg != '\0') ? xdg : "/tmp";
+#ifdef _WIN32
+    const char* tmp = std::getenv("TEMP");
+    if (tmp == nullptr || tmp[0] == 0)
+        tmp = std::getenv("TMP");
+    const std::string base = (tmp != nullptr && tmp[0] != 0) ? tmp : ".";
     const std::string path = base + "/twinpad-nfc-test.bin";
+#else
+    const char* xdg = std::getenv("XDG_RUNTIME_DIR");
+    const std::string base = (xdg != nullptr && xdg[0] != 0) ? xdg : "/tmp";
+    const std::string path = base + "/twinpad-nfc-test.bin";
+#endif
     removeNfcBridgeFile(path);
 
     twinpad_nfc_tag tag{};
