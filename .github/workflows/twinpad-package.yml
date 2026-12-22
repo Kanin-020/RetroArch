@@ -1,5 +1,6 @@
 # Workflow de paquetes del fork: compila RetroArch con el pegamento de Twinpad
-# y su plugin (`libtwinpad.so`), y empaqueta AppImage y Flatpak.
+# y su plugin (`libtwinpad.so` en Linux; `twinpad.dll` en Windows), y empaqueta
+# AppImage, Flatpak y ZIP de Windows x64.
 # También lo llama `pre-release.yml` para publicar una pre-release.
 #
 # Los workflows que venían del upstream están en `.github/workflows-disabled/`:
@@ -35,6 +36,7 @@ env:
   TWINPAD_REPO: Kanin-020/twinpad
   OUTPUT_APPIMAGE: Twinpad-RetroArch-x86_64.AppImage
   OUTPUT_FLATPAK: Twinpad-RetroArch-x86_64.flatpak
+  OUTPUT_WINDOWS: Twinpad-RetroArch-windows-x64.zip
 
 jobs:
   appimage:
@@ -154,4 +156,81 @@ jobs:
         with:
           name: flatpak
           path: Twinpad-RetroArch-x86_64.flatpak
+          if-no-files-found: error
+
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout Twinpad client SDK
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TWINPAD_REPO }}
+          ref: ${{ inputs.client_sdk_ref || 'main' }}
+          path: twinpad-sdk
+          sparse-checkout: client-sdk
+          persist-credentials: false
+
+      - name: Prepare the SDK
+        shell: bash
+        run: cp -a twinpad-sdk/client-sdk client-sdk
+
+      - name: Install OpenH264 (vcpkg)
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
+          $vcpkg = Join-Path $root 'vcpkg.exe'
+          if (-not (Test-Path $vcpkg)) {
+            throw "No se encontró vcpkg en $vcpkg"
+          }
+          & $vcpkg install openh264:x64-windows-static --clean-after-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build the Twinpad plugin
+        shell: pwsh
+        run: |
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
+          $sdk = Join-Path $env:GITHUB_WORKSPACE 'client-sdk'
+          $vcpkgRoot = Join-Path $root 'installed/x64-windows-static'
+          cmake -S twinpad -B twinpad/build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DTWINPAD_BUILD_TESTS=OFF `
+            -DTWINPAD_CLIENT_HARDWARE_ENCODER=OFF `
+            -DTWINPAD_CLIENT_SDK_DIR="$sdk" `
+            -DOPENH264_ROOT="$vcpkgRoot"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build twinpad/build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build RetroArch (MSVC x64 Release)
+        shell: pwsh
+        working-directory: pkg/msvc
+        run: |
+          msbuild -m -p:Configuration=Release -p:Platform=x64 .\RetroArch-msvc2022.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package Windows build
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'retroarch-windows'
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item 'pkg/msvc/x64/Release/RetroArch-msvc2022.exe' $stage
+          Copy-Item 'twinpad/build/Release/twinpad.dll' $stage
+          $optDir = Join-Path $stage 'config/Citra'
+          New-Item -ItemType Directory -Force -Path $optDir | Out-Null
+          Copy-Item 'twinpad/core-options/Citra/Citra.opt' $optDir
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $env:OUTPUT_WINDOWS -Force
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: Twinpad-RetroArch-windows-x64.zip
           if-no-files-found: error

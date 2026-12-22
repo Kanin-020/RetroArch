@@ -65,6 +65,11 @@ jobs:
           name: flatpak
           path: upload
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: upload
+
       - name: Rename artifacts
         env:
           VERSION: ${{ needs.validate.outputs.version }}
@@ -74,6 +79,8 @@ jobs:
             "upload/Twinpad-RetroArch-${VERSION}-x86_64.AppImage"
           mv upload/Twinpad-RetroArch-x86_64.flatpak \
             "upload/Twinpad-RetroArch-${VERSION}-x86_64.flatpak"
+          mv upload/Twinpad-RetroArch-windows-x64.zip \
+            "upload/Twinpad-RetroArch-${VERSION}-windows-x64.zip"
 
       - name: Create pre-release
         env:
@@ -84,6 +91,7 @@ jobs:
           gh release create "v${VERSION}" \
             "upload/Twinpad-RetroArch-${VERSION}-x86_64.AppImage" \
             "upload/Twinpad-RetroArch-${VERSION}-x86_64.flatpak" \
+            "upload/Twinpad-RetroArch-${VERSION}-windows-x64.zip" \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "Twinpad RetroArch ${VERSION}" \
