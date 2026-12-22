@@ -178,7 +178,7 @@ jobs:
         shell: bash
         run: cp -a twinpad-sdk/client-sdk client-sdk
 
-      - name: Install OpenH264 (vcpkg)
+      - name: Install OpenH264 and FFmpeg (vcpkg)
         shell: pwsh
         run: |
           $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
@@ -187,6 +187,9 @@ jobs:
             throw "No se encontró vcpkg en $vcpkg"
           }
           & $vcpkg install openh264:x64-windows-static --clean-after-build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # FFmpeg con los backends por hardware de Windows (NVENC, QSV, AMF).
+          & $vcpkg install 'ffmpeg[avcodec,amf,nvcodec,qsv]:x64-windows-static' --clean-after-build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build the Twinpad plugin
@@ -198,9 +201,10 @@ jobs:
           cmake -S twinpad -B twinpad/build -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_BUILD_TYPE=Release `
             -DTWINPAD_BUILD_TESTS=OFF `
-            -DTWINPAD_CLIENT_HARDWARE_ENCODER=OFF `
+            -DTWINPAD_CLIENT_HARDWARE_ENCODER=ON `
             -DTWINPAD_CLIENT_SDK_DIR="$sdk" `
-            -DOPENH264_ROOT="$vcpkgRoot"
+            -DOPENH264_ROOT="$vcpkgRoot" `
+            -DFFMPEG_ROOT="$vcpkgRoot"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build twinpad/build --config Release --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

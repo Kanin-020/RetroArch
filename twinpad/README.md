@@ -173,11 +173,14 @@ ctest --test-dir twinpad/build --output-on-failure
 El resultado es `twinpad/build/libtwinpad.so` (o `.dylib` en macOS; en Windows
 `twinpad.dll`).
 
-En Windows el SDK necesita OpenH264. Instálalo con vcpkg
-(`vcpkg install openh264:x64-windows`) y configura el plugin con
-`-DOPENH264_ROOT=C:/vcpkg/installed/x64-windows` (o con el triplet
-`x64-windows-static-md`); si usas el triplet dinámico, copia `openh264.dll`
-junto a `twinpad.dll` y `retroarch.exe`. El SDK de integración se encuentra en
+En Windows el SDK necesita OpenH264 y, para el encoder por hardware, FFmpeg
+con NVENC/QSV/AMF. Instálalos con vcpkg
+(`vcpkg install openh264:x64-windows-static`, `vcpkg install "ffmpeg[avcodec,amf,nvcodec,qsv]:x64-windows-static"`)
+y configura el plugin con `-DOPENH264_ROOT=<vcpkg>/installed/x64-windows-static`,
+`-DFFMPEG_ROOT=<vcpkg>/installed/x64-windows-static` y
+`-DTWINPAD_CLIENT_HARDWARE_ENCODER=ON`. Si usas el triplet dinámico, copia
+`openh264.dll` junto a `twinpad.dll` y `retroarch.exe`. Sin FFmpeg el SDK
+compila con el stub y solo codifica con OpenH264 (CMake avisa con un warning). El SDK de integración se encuentra en
 el superrepo Twinpad; fuera de él pasa también
 `-DTWINPAD_CLIENT_SDK_DIR=<ruta>/client-sdk`. El pegamento de RetroArch se
 activa en Windows con `HAVE_TWINPAD = 1` (ya puesto en `Makefile.win` y
